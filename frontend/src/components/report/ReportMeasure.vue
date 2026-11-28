@@ -22,56 +22,35 @@
       {{ measure.note }}
     </div>
 
-    <!-- STAT GRID -->
     <div class="measure-stats">
-      <!-- EXCEEDED -->
       <div class="stat-block">
         <strong>Exceeded:</strong>
-        <template v-if="editable">
-          <input
-            type="number"
-            min="0"
-            v-model.number="local.studentsExceeded"
-            @input="emitUpdate"
-            class="edit-input"
-          />
-        </template>
-        <span v-else>{{ local.studentsExceeded }}</span>
+        <span>{{ local.studentsExceeded }}</span>
       </div>
-
-      <!-- MET -->
       <div class="stat-block">
         <strong>Met:</strong>
-        <template v-if="editable">
-          <input
-            type="number"
-            min="0"
-            v-model.number="local.studentsMet"
-            @input="emitUpdate"
-            class="edit-input"
-          />
-        </template>
-        <span v-else>{{ local.studentsMet }}</span>
+        <span>{{ local.studentsMet }}</span>
       </div>
-
-      <!-- BELOW -->
       <div class="stat-block">
         <strong>Below:</strong>
-        <template v-if="editable">
-          <input
-            type="number"
-            min="0"
-            v-model.number="local.studentsBelow"
-            @input="emitUpdate"
-            class="edit-input"
-          />
-        </template>
-        <span v-else>{{ local.studentsBelow }}</span>
+        <span>{{ local.studentsBelow }}</span>
       </div>
     </div>
 
-    <!-- RECOMMENDED ACTION -->
-    <div v-if="measure.recommendedAction" class="measure-note recommended-block">
+    <div v-if="editable" class="measure-note recommended-block">
+      <strong>Recommended Action:</strong>
+      <textarea
+        v-model="local.recommendedAction"
+        class="action-input"
+        rows="3"
+        placeholder="Add a recommended action"
+        @input="emitUpdate"
+      />
+    </div>
+    <div
+      v-else-if="measure.recommendedAction && String(measure.recommendedAction).trim()"
+      class="measure-note recommended-block"
+    >
       <strong>Recommended Action:</strong><br />
       {{ measure.recommendedAction }}
     </div>
@@ -91,18 +70,20 @@ const props = defineProps<{
 const emit = defineEmits(["update:measure"]);
 
 const local = reactive({
-  studentsExceeded: props.measure.studentsExceeded ?? 0,
-  studentsMet: props.measure.studentsMet ?? 0,
-  studentsBelow: props.measure.studentsBelow ?? 0
+  studentsExceeded: props.measure.studentsExceeded ?? props.measure.exceeded ?? 0,
+  studentsMet: props.measure.studentsMet ?? props.measure.met ?? 0,
+  studentsBelow: props.measure.studentsBelow ?? props.measure.below ?? 0,
+  recommendedAction: props.measure.recommendedAction ?? ''
 });
 
 
 watch(
   () => props.measure,
   (newVal) => {
-    local.studentsExceeded = newVal.studentsExceeded ?? 0;
-    local.studentsMet = newVal.studentsMet ?? 0;
-    local.studentsBelow = newVal.studentsBelow ?? 0;
+    local.studentsExceeded = newVal.studentsExceeded ?? newVal.exceeded ?? 0;
+    local.studentsMet = newVal.studentsMet ?? newVal.met ?? 0;
+    local.studentsBelow = newVal.studentsBelow ?? newVal.below ?? 0;
+    local.recommendedAction = newVal.recommendedAction ?? '';
   },
   { deep: true }
 );
@@ -154,10 +135,7 @@ function emitUpdate() {
 
   emit("update:measure", {
     ...props.measure,
-    studentsExceeded: local.studentsExceeded,
-    studentsMet: local.studentsMet,
-    studentsBelow: local.studentsBelow,
-    metPercentage: metPercentage.value
+    recommendedAction: local.recommendedAction
   });
 }
 </script>
@@ -212,6 +190,19 @@ function emitUpdate() {
   background: var(--color-bg-tertiary);
   border-radius: .25rem;
   font-style: italic;
+}
+
+.action-input {
+  display: block;
+  width: 100%;
+  margin-top: 0.4rem;
+  padding: 0.4rem;
+  border: 1px solid var(--color-border-light);
+  border-radius: 0.25rem;
+  background: var(--color-white);
+  color: var(--color-text-primary);
+  font-family: inherit;
+  resize: vertical;
 }
 
 .fcar-link{

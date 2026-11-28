@@ -11,24 +11,9 @@
         <span class="course-code">{{ indicator.courseCode }}</span>
 
         <div class="student-inline" v-if="!isCollapsed(collapseId)">
-          <template v-if="editable">
-            <label class="inline-label">
-              {{ studentCountLabel }}
-              <input
-                type="number"
-                min="0"
-                v-model.number="local.studentCount"
-                @input="emitUpdate"
-                class="inline-input"
-              />
-            </label>
-          </template>
-
-          <template v-else>
           <span class="inline-readonly">
-            {{ studentCountLabel }} {{ indicator.studentCount }}
+            {{ studentCountLabel }} {{ indicator.studentCount ?? 0 }}
           </span>
-          </template>
         </div>
       </div>
       <span class="collapse-icon" :class="{ open: !isCollapsed(collapseId) }" @click.stop="toggle(collapseId)">
@@ -46,7 +31,7 @@
           <ReportMeasure
             v-for="m in indicator.measures"
             :key="m.measureId"
-            :measure="{ ...m, studentCount: local.studentCount }"
+            :measure="{ ...m, studentCount: indicator.studentCount }"
             :editable="editable"
             @update:measure="updateMeasure(m.measureId, { ...m, ...$event })"
           />
@@ -58,7 +43,6 @@
 
 
 <script setup lang="ts">
-import { reactive, watch } from "vue";
 import ReportMeasure from "./ReportMeasure.vue";
 import ReportCollapseTransition from "./ReportCollapseTransition.vue";
 import { useReportCollapse } from "@/composables/use-report-collapse";
@@ -78,27 +62,6 @@ const emit = defineEmits<{
 }>();
 
 const { isCollapsed, toggle } = useReportCollapse();
-
-const local = reactive({
-  studentCount: props.indicator?.studentCount ?? 0
-});
-
-
-watch(
-  () => props.indicator.studentCount,
-  (val) => {
-    local.studentCount = val ?? 0;
-  }
-);
-
-
-function emitUpdate() {
-  emit("update:indicator", {
-    ...props.indicator,
-    studentCount: local.studentCount
-  });
-}
-
 
 function updateMeasure(id: number, updated: Partial<IndicatorMeasure>) {
   emit("update:indicator", {

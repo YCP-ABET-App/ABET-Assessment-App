@@ -122,47 +122,115 @@ export function useSummaryReportData(props: SummaryReportProps) {
     return 'Not Met';
   }
 
-  // ==============================
-  // MAIN LOAD FUNCTION
-  // ==============================
+  function refreshMeasureStats(measure: IndicatorMeasure) {
+    const pct = calculateMetPercentage(measure.met, measure.exceeded, measure.below);
+    measure.metPercentage = pct;
+    measure.status = determineStatus(pct);
+    measure.studentsMet = measure.met;
+    measure.studentsExceeded = measure.exceeded;
+    measure.studentsBelow = measure.below;
+  }
 
-  async function loadReportData() {
-    if (!programId.value || programId.value <= 0) {
-      error.value = 'Invalid program ID';
-      return;
+  function mergeReports(parts: SummaryReportData[]): SummaryReportData {
+    const first = parts[0];
+    const last = parts[parts.length - 1];
+    const outcomesByNumber = new Map<number, OutcomeData>();
+
+    for (const part of parts) {
+      for (const outcome of part.outcomes) {
+        const existing = outcomesByNumber.get(outcome.outcomeNumber);
+        if (!existing) {
+          outcomesByNumber.set(outcome.outcomeNumber, JSON.parse(JSON.stringify(outcome)));
+          continue;
+        }
+
+        existing.recommendedActions = [...new Set([
+          ...existing.recommendedActions,
+          ...outcome.recommendedActions
+        ])];
+
+        for (const indicator of outcome.indicators) {
+          const match = existing.indicators.find(
+            (item) => item.id === indicator.id && item.courseCode === indicator.courseCode
+          );
+          if (!match) {
+            existing.indicators.push(JSON.parse(JSON.stringify(indicator)));
+            continue;
+          }
+
+          for (const measure of indicator.measures) {
+            const existingMeasure = match.measures.find((item) => item.measureId === measure.measureId);
+            if (!existingMeasure) {
+              match.measures.push({ ...measure });
+              continue;
+            }
+            existingMeasure.met += measure.met;
+            existingMeasure.exceeded += measure.exceeded;
+            existingMeasure.below += measure.below;
+            const notes = [existingMeasure.note, measure.note].filter(Boolean);
+            existingMeasure.note = notes.length ? [...new Set(notes)].join(' ') : undefined;
+            if (measure.recommendedAction && !existingMeasure.recommendedAction) {
+              existingMeasure.recommendedAction = measure.recommendedAction;
+            }
+            refreshMeasureStats(existingMeasure);
+          }
+
+          match.studentCount = match.measures.reduce((max, measure) => {
+            const total = measure.met + measure.exceeded + measure.below;
+            return Math.max(max, total);
+          }, 0);
+        }
+
+        existing.overallStatus = determineOutcomeStatus(existing.indicators);
+      }
     }
 
-    if (!semesterId.value || semesterId.value <= 0) {
-      error.value = 'Please select a semester';
-      return;
+    return {
+      ...first,
+      semesterName: parts.length === 1 ? first.semesterName : `${first.semesterName} – ${last.semesterName}`,
+      academicYear: parts.length === 1 ? first.academicYear : `${first.academicYear}–${last.academicYear}`,
+      generatedDate: new Date().toLocaleDateString('en-US'),
+      generatedBy: first.generatedBy,
+      outcomes: [...outcomesByNumber.values()].sort((a, b) => a.outcomeNumber - b.outcomeNumber)
+    };
+  }
+
+  async function loadAdminNames(): Promise<string[]> {
+    const adminsRes = await api.get(`/program/${programId.value}/admins`);
+    const programAdmins = adminsRes.data.data ?? [];
+    const adminNames: string[] = [];
+
+    for (const admin of programAdmins) {
+      try {
+        const userRes = await api.get(`/users/${admin.userId}`);
+        const user = userRes.data.data;
+        const title = user.nameTitle || user.name_title || '';
+        const first = user.nameFirst || user.firstName || '';
+        const last = user.nameLast || user.lastName || '';
+        adminNames.push([title, first, last].filter(Boolean).join(' '));
+      } catch (err) {
+        console.warn(`Failed to load admin user ${admin.userId}`);
+      }
     }
 
-    loading.value = true;
-    error.value = null;
-    reportData.value = null;
+    return adminNames.length ? adminNames : ['System Administrator'];
+  }
 
-    try {
-      // console.log('Loading summary report for program:', programId.value, 'semester:', semesterId.value);
-
-      // ------------------------------
-      // Load Semester
-      // ------------------------------
+  async function buildReportForSemester(targetSemesterId: number, adminNames: string[]): Promise<SummaryReportData | null> {
       const semesterRes = await api.get('/semesters', {
-        params: { id: semesterId.value }
+        params: { id: targetSemesterId }
       });
 
       const semester = Array.isArray(semesterRes.data.data)
         ? semesterRes.data.data[0]
         : semesterRes.data.data;
-      console.log('SEMESTER KEYS:', Object.keys(semester));
-      console.log('FULL SEMESTER:', JSON.stringify(semester, null, 2));
 
       if (!semester) throw new Error('Semester not found');
 
       // ------------------------------
       // Load Outcomes
       // ------------------------------
-      const outcomesRes = await api.get(`/outcome/bySemester/${semesterId.value}`);
+      const outcomesRes = await api.get(`/outcome/bySemester/${targetSemesterId}`);
       console.log('========== SINGLE REPORT DEBUG ==========');
       console.log('SEMESTER ID:', semesterId.value);
       console.log(
@@ -175,31 +243,7 @@ export function useSummaryReportData(props: SummaryReportProps) {
       console.log('Loaded outcomes:', outcomes.length, outcomes);
 
       if (outcomes.length === 0) {
-        error.value = 'No student outcomes found for this semester';
-        loading.value = false;
-        return;
-      }
-
-      // ------------------------------
-      // Load Admin Names ("Generated by")
-      // ------------------------------
-      const adminsRes = await api.get(`/program/${programId.value}/admins`);
-      const programAdmins = adminsRes.data.data ?? [];
-
-      const adminNames: string[] = [];
-      for (const admin of programAdmins) {
-        try {
-          const userRes = await api.get(`/users/${admin.userId}`);
-          const user = userRes.data.data;
-
-          const title = user.nameTitle || user.name_title || '';
-          const first = user.nameFirst || user.firstName || '';
-          const last = user.nameLast || user.lastName || '';
-
-          adminNames.push([title, first, last].filter(Boolean).join(' '));
-        } catch (err) {
-          console.warn(`Failed to load admin user ${admin.userId}`);
-        }
+        return null;
       }
 
       // ------------------------------
@@ -209,7 +253,7 @@ export function useSummaryReportData(props: SummaryReportProps) {
       try {
         const coursesRes = await api.get('/courses/active', {
           params: {
-            semesterId: semesterId.value,
+            semesterId: targetSemesterId,
             page: 0,
             size: 1000
           }
@@ -255,14 +299,14 @@ export function useSummaryReportData(props: SummaryReportProps) {
             console.log('SECTION REQUEST:', {
               course: course.courseCode,
               courseId: course.id,
-              semesterId: semesterId.value,
+              semesterId: targetSemesterId,
               programId: programId.value
             });
 
             const sectionsRes = await api.get('/section', {
               params: {
                 courseId: course.id,
-                semesterId: semesterId.value,
+                semesterId: targetSemesterId,
                 programId: programId.value
               }
             });
@@ -294,7 +338,7 @@ export function useSummaryReportData(props: SummaryReportProps) {
                 `No sections found for course ${course.courseCode}`,
                 {
                   courseId: course.id,
-                  semesterId: semesterId.value,
+                  semesterId: targetSemesterId,
                   response: sectionsRes.data
                 }
               );
@@ -326,7 +370,7 @@ export function useSummaryReportData(props: SummaryReportProps) {
             const scheduleRes = await api.get('/schedule-entry', {
               params: {
                 programId: programId.value,
-                semesterId: semesterId.value,
+                semesterId: targetSemesterId,
                 courseId: course.id,
                 indicatorId: indicator.id
               }
@@ -427,19 +471,61 @@ export function useSummaryReportData(props: SummaryReportProps) {
       // FINAL REPORT OBJECT
       // ==============================
 
+      if (outcomeDataArray.length === 0) {
+        return null;
+      }
+
       const academicYear = String(semester.academicYear);
 
-      reportData.value = {
-        semesterId: semesterId.value!,
+      return {
+        semesterId: targetSemesterId,
         semesterName: semester.name,
         academicYear,
         generatedDate: new Date().toLocaleDateString('en-US'),
-        generatedBy: adminNames.length ? adminNames : ['System Administrator'],
+        generatedBy: adminNames,
         outcomes: outcomeDataArray
       };
+  }
 
+  async function loadReportData(semesterIds?: number[] | Event) {
+    if (!programId.value || programId.value <= 0) {
+      error.value = 'Invalid program ID';
+      return;
+    }
+
+    const requestedIds = Array.isArray(semesterIds) ? semesterIds : undefined;
+    const ids = (requestedIds?.length ? requestedIds : (semesterId.value ? [semesterId.value] : []))
+      .filter((id) => Number.isFinite(id) && id > 0);
+
+    if (ids.length === 0) {
+      error.value = 'Please select a semester';
+      return;
+    }
+
+    loading.value = true;
+    error.value = null;
+    reportData.value = null;
+
+    try {
+      const adminNames = await loadAdminNames();
+      const parts: SummaryReportData[] = [];
+
+      for (const id of ids) {
+        const part = await buildReportForSemester(id, adminNames);
+        if (part && part.outcomes.length > 0) {
+          parts.push(part);
+        }
+      }
+
+      if (parts.length === 0) {
+        error.value = ids.length === 1
+          ? 'No student outcomes found for this semester'
+          : 'No scheduled assessments were found for the selected semester range';
+        return;
+      }
+
+      reportData.value = mergeReports(parts);
       console.log('FINAL REPORT DATA:', reportData.value);
-
     } catch (err: any) {
       error.value = err.message ?? 'Failed to load summary report data';
     } finally {
