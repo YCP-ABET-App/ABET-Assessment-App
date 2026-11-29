@@ -15,7 +15,10 @@ services:
       # Staging on port 8081 (same DigitalOcean droplet as production)
       - "8081:8080"
     networks:
-      - abet-network-staging
+      abet-network-staging:
+        # nginx.conf in the frontend image proxies /api to http://backend:8080
+        aliases:
+          - backend
     depends_on:
       database:
         condition: service_healthy
@@ -25,6 +28,18 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
+
+  frontend:
+    image: ${FRONTEND_IMAGE_TAG}
+    container_name: abet-frontend-staging
+    restart: unless-stopped
+    ports:
+      - "3001:80"
+    networks:
+      - abet-network-staging
+    depends_on:
+      app:
+        condition: service_healthy
 
   database:
     image: mariadb:11
