@@ -6,7 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
-/**
+/*
  * Entity representing a Semester in the ABET app
  * Semesters organize courses and assessments by academic period
  */
@@ -68,8 +68,9 @@ public class Semester extends BaseEntity {
     }
 
     // Enum definitions
+    // Do we need summer and winter - I dont think so...
     public enum SemesterType {
-        FALL, SPRING, SUMMER, WINTER
+        FALL, SPRING, TBD
     }
 
     public enum SemesterStatus {

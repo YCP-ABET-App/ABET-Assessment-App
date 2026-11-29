@@ -15,6 +15,8 @@ public interface OutcomeRepository extends JpaRepository<Outcome, Long>{
     //Find all inactive outcomes
     List<Outcome> findByActiveFalse();
 
+    List<Outcome> findByProgramIdAndActive(Long programId, Boolean active);
+
     //Check if any Outcomes exist within semester
     Boolean existsBySemesterId(Long semesterId);
 

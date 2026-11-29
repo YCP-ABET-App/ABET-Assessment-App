@@ -5,6 +5,7 @@ import com.abetappteam.abetapp.security.JwtAuthenticationFilter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -56,6 +57,9 @@ public class WebSecurityConfig {
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/instructor/**").hasAnyRole("ADMIN", "INSTRUCTOR")
                         .requestMatchers("/api/hello").authenticated()
+                        .requestMatchers(HttpMethod.PUT,    "/api/schedule-entry/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST,   "/api/schedule-entry/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/schedule-entry/**").hasRole("ADMIN")
                         .requestMatchers("/api/**").authenticated()
                         // Everything else (for Vue routing)
                         .anyRequest().permitAll()

@@ -32,6 +32,7 @@ public class OutcomeService extends BaseService<Outcome, Long, OutcomeRepository
         outcome.setSemesterId(dto.getSemesterId());
         outcome.setActive(dto.getActive());
         outcome.setValue(dto.getValue());
+        outcome.setProgramId(dto.getProgramId());
         logger.info("Creating new student outcome: {}", outcome.getNumber());
         return repository.save(outcome);
     }
@@ -100,5 +101,10 @@ public class OutcomeService extends BaseService<Outcome, Long, OutcomeRepository
     @Transactional(readOnly = true)
     public List<Outcome> findOutcomesBySemesterAndNumber(Long semesterId, Integer number){
         return repository.findBySemesterIdAndOutNum(semesterId, number);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Outcome> findActiveOutcomesByProgram(Long programId) {
+        return repository.findByProgramIdAndActive(programId, true);
     }
 }

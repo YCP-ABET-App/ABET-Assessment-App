@@ -1,7 +1,7 @@
 // src/composables/useScheduleModals.ts
 // Shared module-level state so every consumer sees the same modal open/close values.
 import { ref, reactive, computed } from 'vue';
-import type { TargetCell, SelectedPI, OutcomeMapping, PerformanceIndicatorDetail, SemesterSlot } from '@/types/schedule';
+import type { TargetCell, SelectedPI, OutcomeMapping, PerformanceIndicatorDetail, SemesterSlot, ScheduleMapping } from '@/types/schedule';
 import { TBD } from '@/types/schedule';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import {
@@ -17,7 +17,10 @@ const newCoursePrefix = ref('');
 const newCourseNumber = ref('');
 const courseFormError = ref('');
 const chosenCourse = ref<{ code: string; isNew: boolean } | null>(null);
-const chosenSemester = ref<SemesterSlot>('FALL');
+const chosenNewName = ref('');
+const chosenNewDescription = ref('');
+const savingCourse = ref(false);
+const chosenSemester = ref<SemesterSlot | 'BOTH'>('FALL');   // 'BOTH' is UI-only, expanded on confirm
 const chosenPis = ref<number[]>([]);
 
 // ---- Course detail (click a chip) ----
@@ -25,12 +28,14 @@ const detailTarget = ref<{ course: string; outcome: number } | null>(null);
 const drafts = reactive<Record<string, { year: string; semester: SemesterSlot; pis: number[] }>>({});
 const rowErrors = reactive<Record<string, string>>({});
 
-// ---- Rubric / PI delete (unchanged) ----
+// ---- Rubric / PI delete ----
 const selectedPI = ref<SelectedPI | null>(null);
 const rubricForm = reactive({ below: '', met: '', exceeds: '' });
 const piDefinitionForm = ref('');
 const outcomeDescriptionForm = ref('');
 const showRubricErrors = ref(false);
+const rubricSaveError = ref('');
+const savingRubric = ref(false);
 const saveStep = ref<'edit' | 'choose' | 'warn'>('edit');
 const pendingCreateAsNew = ref(false);
 
@@ -47,7 +52,7 @@ const DELETE_PI_STEPS = [
   },
   {
     title: 'Final confirmation',
-    body: 'This cannot be undone. Permanently delete this performance indicator?',
+    body: 'The PI is retired (kept as history, not erased) when you press Save Schedule. Remove it from this outcome?',
   },
 ] as const;
 
@@ -56,7 +61,6 @@ export function useScheduleModals() {
 
   const isTbdTarget = computed(() => activeTargetCell.value?.year === TBD);
 
-  // PIs belonging ONLY to the target outcome
   const outcomePis = computed(() => {
     const so = store.soPiMap.find(item => item.id === activeTargetCell.value?.outcome);
     return (so?.pis ?? []).map((pi, i) => ({ number: i + 1, name: pi.name, definition: pi.definition }));
@@ -82,12 +86,11 @@ export function useScheduleModals() {
   const composedCourseExists = computed(() =>
     composedNewCourse.value ? store.findExistingCourse(composedNewCourse.value) ?? null : null);
 
-  /** What the chosen course already has for the target outcome. */
-  const chosenExistingEntries = computed(() =>
+  const chosenExistingEntries = computed<ScheduleMapping[]>(() =>
     chosenCourse.value && activeTargetCell.value && !chosenCourse.value.isNew
       ? store.courseOutcomeEntries(chosenCourse.value.code, activeTargetCell.value.outcome)
       : []);
-  const chosenPiUsage = computed(() =>
+  const chosenPiUsage = computed<Record<number, string[]>>(() =>
     chosenCourse.value && activeTargetCell.value && !chosenCourse.value.isNew
       ? store.piUsage(chosenCourse.value.code, activeTargetCell.value.outcome)
       : {});
@@ -104,6 +107,8 @@ export function useScheduleModals() {
     newCourseNumber.value = '';
     courseFormError.value = '';
     chosenCourse.value = null;
+    chosenNewName.value = '';
+    chosenNewDescription.value = '';
     chosenPis.value = [];
     addStep.value = 'course';
   }
@@ -182,13 +187,19 @@ export function useScheduleModals() {
       : [...chosenPis.value, n].sort((a, b) => a - b);
   }
 
-  function confirmAddMapping() {
+  async function confirmAddMapping() {
     const target = activeTargetCell.value;
     const chosen = chosenCourse.value;
-    if (!target || !chosen) return;
+    if (!target || !chosen || savingCourse.value) return;
 
     if (chosen.isNew) {
-      const created = store.registerNewCourse(chosen.code);
+      if (!chosenNewName.value.trim() || !chosenNewDescription.value.trim()) {
+        courseFormError.value = 'A new course needs a name and a description.';
+        return;
+      }
+      savingCourse.value = true;
+      const created = await store.createCourse(chosen.code, chosenNewName.value, chosenNewDescription.value);
+      savingCourse.value = false;
       if (!created.ok) {
         courseFormError.value = created.error;
         return;
@@ -196,15 +207,26 @@ export function useScheduleModals() {
       chosenCourse.value = { code: created.code, isNew: false };
     }
 
-    const error = store.addMapping({
-      course: chosenCourse.value!.code,
-      outcome: target.outcome,
-      year: target.year,
-      semester: target.year === TBD ? TBD : chosenSemester.value,
-      piNumbers: target.year === TBD ? [] : chosenPis.value,
-    });
-    if (error) {
-      courseFormError.value = error;
+    // "Both" becomes two separate entries (Fall + Spring of the same academic year).
+    const choice = chosenSemester.value;
+    const semesters: SemesterSlot[] =
+      target.year === TBD ? [TBD] : choice === 'BOTH' ? ['FALL', 'SPRING'] : [choice];
+
+    const errors: string[] = [];
+    let added = 0;
+    for (const semester of semesters) {
+      const error = store.addMapping({
+        course: chosenCourse.value!.code,
+        outcome: target.outcome,
+        year: target.year,
+        semester,
+        piNumbers: target.year === TBD ? [] : chosenPis.value,
+      });
+      if (error) errors.push(error);
+      else added++;
+    }
+    if (!added) {
+      courseFormError.value = errors[0] ?? 'Nothing was added.';
       return;
     }
     closeCourseSearch();
@@ -271,7 +293,7 @@ export function useScheduleModals() {
     else syncDrafts();
   }
 
-  // ---------- rubric flow (unchanged) ----------
+  // ---------- rubric flow ----------
   const rubricErrors = computed(() => ({
     outcome: store.outcomeDescriptionError(outcomeDescriptionForm.value),
     definition: validateDescriptiveText(piDefinitionForm.value, 'PI definition', TEXT_LIMITS.piDefinition),
@@ -289,6 +311,7 @@ export function useScheduleModals() {
     rubricForm.met = pi.rubric.met;
     rubricForm.exceeds = pi.rubric.exceeds;
     showRubricErrors.value = false;
+    rubricSaveError.value = '';
     saveStep.value = 'edit';
     pendingCreateAsNew.value = false;
   }
@@ -301,6 +324,7 @@ export function useScheduleModals() {
     rubricForm.met = '';
     rubricForm.exceeds = '';
     showRubricErrors.value = false;
+    rubricSaveError.value = '';
     saveStep.value = 'edit';
     pendingCreateAsNew.value = false;
   }
@@ -324,35 +348,21 @@ export function useScheduleModals() {
     else if (saveStep.value === 'choose') saveStep.value = 'edit';
   }
 
-  function applyPiUpdates(piName: string) {
-    if (!selectedPI.value) return 'Performance indicator was not found.';
-    return store.updatePiDetails(selectedPI.value.outcomeId, piName, {
+  async function saveRubric() {
+    if (!selectedPI.value || savingRubric.value) return;
+    savingRubric.value = true;
+    rubricSaveError.value = '';
+    const error = await store.persistRubric({
+      outcomeId: selectedPI.value.outcomeId,
+      piName: selectedPI.value.piName,
+      createAsNew: pendingCreateAsNew.value,
+      outcomeDescription: outcomeDescriptionForm.value,
       definition: piDefinitionForm.value,
       rubric: { below: rubricForm.below, met: rubricForm.met, exceeds: rubricForm.exceeds },
     });
-  }
-
-  function saveRubric() {
-    if (!selectedPI.value) return;
-
-    if (pendingCreateAsNew.value) {
-      const created = store.addPerformanceIndicator(selectedPI.value.outcomeId);
-      if (!created) {
-        showRubricErrors.value = true;
-        return;
-      }
-      if (applyPiUpdates(created.name)) {
-        showRubricErrors.value = true;
-        return;
-      }
-      closeRubricModal();
-      return;
-    }
-
-    const outcomeError = store.updateOutcomeDescription(selectedPI.value.outcomeId, outcomeDescriptionForm.value);
-    const piError = applyPiUpdates(selectedPI.value.piName);
-    if (outcomeError || piError) {
-      showRubricErrors.value = true;
+    savingRubric.value = false;
+    if (error) {
+      rubricSaveError.value = error;
       saveStep.value = 'edit';
       return;
     }
@@ -392,8 +402,8 @@ export function useScheduleModals() {
     // add flow
     activeTargetCell, addStep, searchQuery, isCreatingCourse, newCoursePrefix, newCourseNumber,
     composedNewCourse, composedCourseExists, courseFormError, filteredCourses, exactCourseMatch,
-    canCreateFromQuery, isTbdTarget, outcomePis, chosenCourse, chosenSemester, chosenPis,
-    chosenExistingEntries, chosenPiUsage, courseNoteForTarget,
+    canCreateFromQuery, isTbdTarget, outcomePis, chosenCourse, chosenNewName, chosenNewDescription,
+    savingCourse, chosenSemester, chosenPis, chosenExistingEntries, chosenPiUsage, courseNoteForTarget,
     openCourseSearch, closeCourseSearch, chooseExistingCourse, beginCreateCourse,
     createAndAddNewCourse, addTypedAsNewCourse, backToCourseStep, togglePi, confirmAddMapping,
     // detail
@@ -401,7 +411,8 @@ export function useScheduleModals() {
     openCourseDetail, closeCourseDetail, setDraftYear, toggleDraftPi, saveDetailRow, removeDetailRow,
     // rubric / delete
     selectedPI, rubricForm, piDefinitionForm, outcomeDescriptionForm, rubricErrors, rubricIsValid,
-    showRubricErrors, saveStep, pendingCreateAsNew, pendingDelete, deleteStep, DELETE_PI_STEPS, TEXT_LIMITS,
+    showRubricErrors, rubricSaveError, savingRubric, saveStep, pendingCreateAsNew, pendingDelete,
+    deleteStep, DELETE_PI_STEPS, TEXT_LIMITS,
     openRubricModal, closeRubricModal, beginSaveReview, chooseSaveMethod, backFromSaveFlow, saveRubric,
     beginDeletePi, closeDeletePi, backDeletePi, continueDeletePi,
   };

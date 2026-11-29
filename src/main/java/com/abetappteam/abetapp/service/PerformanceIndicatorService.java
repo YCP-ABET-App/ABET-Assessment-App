@@ -72,6 +72,9 @@ public class PerformanceIndicatorService
         indicator.setBelowRubric(dto.getBelowRubric());
         indicator.setExceedsRubric(dto.getExceedsRubric());
         logger.info("Updating performance indicator: {}", indicatorId);
+        if (dto.getIsActive() != null) {
+            indicator.setIsActive(dto.getIsActive());   // lets the frontend deactivate (not delete) a PI
+        }
         return repository.save(indicator);
     }
 
@@ -101,5 +104,18 @@ public class PerformanceIndicatorService
     @Transactional(readOnly = true)
     public boolean existsByIndicatorNumberAndStudentOutcome(Integer indicatorNumber, Long studentOutcomeId) {
         return repository.existsByIndicatorNumberAndStudentOutcomeId(indicatorNumber, studentOutcomeId);
+    }
+    /* Hidden indicator #0 per outcome: what a TBD schedule row points at (keeps the indicator_id FK valid). */
+    @Transactional
+    public PerformanceIndicator getOrCreateOutcomePlaceholder(Long outcomeId, Long programId) {
+        return repository.findByStudentOutcomeId(outcomeId).stream()
+                .filter(pi -> Integer.valueOf(0).equals(pi.getIndicatorNumber()))
+                .findFirst()
+                .orElseGet(() -> {
+                    PerformanceIndicator pi = new PerformanceIndicator(
+                            "Outcome-level placeholder (TBD)", 0, outcomeId, programId);
+                    pi.setIsActive(false);   // keeps it out of /by-outcome/active lists
+                    return repository.save(pi);
+                });
     }
 }
