@@ -53,6 +53,7 @@ export interface SummaryReportData {
   semesterId: number;
   semesterName: string;
   academicYear: string;
+  periodHeading: string;
   generatedDate: string;
   generatedBy: string[];
   outcomes: OutcomeData[];
@@ -185,10 +186,15 @@ export function useSummaryReportData(props: SummaryReportProps) {
       }
     }
 
+    const periodHeading = parts.length === 1
+      ? `Academic Semester: ${first.semesterName}`
+      : `Academic Semester Range: ${first.semesterName}-${last.semesterName}`;
+
     return {
       ...first,
       semesterName: parts.length === 1 ? first.semesterName : `${first.semesterName} – ${last.semesterName}`,
       academicYear: parts.length === 1 ? first.academicYear : `${first.academicYear}–${last.academicYear}`,
+      periodHeading,
       generatedDate: new Date().toLocaleDateString('en-US'),
       generatedBy: first.generatedBy,
       outcomes: [...outcomesByNumber.values()].sort((a, b) => a.outcomeNumber - b.outcomeNumber)
@@ -481,6 +487,7 @@ export function useSummaryReportData(props: SummaryReportProps) {
         semesterId: targetSemesterId,
         semesterName: semester.name,
         academicYear,
+        periodHeading: `Academic Semester: ${semester.name}`,
         generatedDate: new Date().toLocaleDateString('en-US'),
         generatedBy: adminNames,
         outcomes: outcomeDataArray

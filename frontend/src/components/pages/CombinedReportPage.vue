@@ -654,6 +654,10 @@ onMounted(() => {
 <style scoped>
 .summary-report-page {
   width: 100%;
+  max-width: 1200px;
+  margin: 2rem auto;
+  padding: 0 2rem 4rem;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
