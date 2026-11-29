@@ -664,13 +664,6 @@ VALUES
 --------------------------------------------------------------------
 -- Schedule Entry (Map courses to performance indicators) Fall 2024
 --------------------------------------------------------------------
--- CS 101 indicators
-INSERT INTO schedule_entry (id, semester_id, course_id, program_id, indicator_id, is_active)
-VALUES
-    (1, 3, 1, 1, 1, TRUE),   -- 1.1: Interpret computational problem
-    (2, 3, 1, 1, 3, TRUE),   -- 1.3: Define a solution
-    (3, 3, 1, 1, 22, TRUE);  -- 6.1: Programming proficiency
-
 -- CS 201 indicators
 INSERT INTO schedule_entry (id, semester_id, course_id, program_id, indicator_id, is_active)
 VALUES
@@ -681,6 +674,13 @@ VALUES
     (45, 3, 2, 1, 22, TRUE),  -- 6.1: Programming proficiency
     (46, 3, 2, 1, 23, TRUE),  -- 6.2: User interfaces
     (47, 3, 2, 1, 25, TRUE); -- 6.4: Automated tests (used as 6.3)
+
+-- CS 101 indicators
+INSERT INTO schedule_entry (id, semester_id, course_id, program_id, indicator_id, is_active)
+VALUES
+    (48, 3, 1, 1, 1, TRUE),   -- 1.1: Interpret computational problem
+    (49, 3, 1, 1, 3, TRUE),   -- 1.3: Define a solution
+    (50, 3, 1, 1, 22, TRUE);  -- 6.1: Programming proficiency
 
 
 ------------------------------------------------------------
