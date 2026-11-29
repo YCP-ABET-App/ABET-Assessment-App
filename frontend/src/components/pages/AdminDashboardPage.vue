@@ -40,6 +40,12 @@ function navigateToMultiYearReport() {
   }
 }
 
+function navigateToCombinedReport() {
+  if (currentProgramId.value) {
+    router.push(`/${currentProgramId.value}/summary-report`);
+  }
+}
+
 function navigateToScheduleEntry() {
   if (!currentProgramId.value) {
     console.error("No program selected!");
@@ -47,6 +53,10 @@ function navigateToScheduleEntry() {
     return;
   }
   router.push(`/${currentProgramId.value}/schedule-entry`);
+}
+
+function navigateToCourseCatalog() {
+  router.push('/course-catalog');
 }
 
 </script>
@@ -86,11 +96,20 @@ function navigateToScheduleEntry() {
             View Multi-Year Summary Report
           </BaseButton>
           <BaseButton
+            @click="navigateToCombinedReport"
+            variant="primary"
+          >
+            View Combined Summary Report
+          </BaseButton>
+          <BaseButton
             @click="navigateToScheduleEntry"
             variant="primary"
             class="ml-2"
           >
             Schedule Entry
+          </BaseButton>
+          <BaseButton @click="navigateToCourseCatalog">
+            Course Catalog
           </BaseButton>
         </div>
       </section>
