@@ -42,10 +42,14 @@ function cancelEdit() {
 }
 
 async function saveEdit() {
-  editMode.value = false;
-  emit("save", JSON.parse(JSON.stringify(localReport)));
-}
+  const updatedReport = JSON.parse(JSON.stringify(localReport));
 
+  emit("update:report", updatedReport);
+
+  emit("save", updatedReport);
+
+  editMode.value = false;
+}
 function handleImport() { emit("import"); }
 
 // Export functionality
@@ -67,13 +71,15 @@ async function exportToPDF() {
 
 // Helper to generate the PDF and return the jsPDF instance and filename
 async function generateSummaryReportPDF(): Promise<{ pdf: jsPDF, filename: string }> {
+  console.log('PDF report data:', JSON.parse(JSON.stringify(localReport)));
+
   const pdf = new jsPDF('p', 'mm', 'a4');
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
   const margin = 14;
 
   // ===== TITLE PAGE =====
-  let yPosition = pageHeight / 3; 
+  let yPosition = pageHeight / 3;
 
   // Main title - centered and large
   pdf.setFontSize(24);
@@ -86,7 +92,7 @@ async function generateSummaryReportPDF(): Promise<{ pdf: jsPDF, filename: strin
   // Academic year - centered
   pdf.setFontSize(18);
   pdf.setFont('helvetica', 'normal');
-  const academicYear = localReport.academicYear;
+  const academicYear = `Academic Year: ${localReport.academicYear}`;
   const yearWidth = pdf.getTextWidth(academicYear);
   pdf.text(academicYear, (pageWidth - yearWidth) / 2, yPosition);
   yPosition += 20;
@@ -190,8 +196,8 @@ async function generateSummaryReportPDF(): Promise<{ pdf: jsPDF, filename: strin
 
         // Recommended actions column
         let actions = '';
-        if (measure.recommendedAction && measure.recommendedAction.trim()) {
-          actions = measure.recommendedAction;
+        if (measure.recommendedAction?.trim()) {
+          actions = `• ${measure.recommendedAction}`;
         }
 
         // Notes column
@@ -234,19 +240,11 @@ async function generateSummaryReportPDF(): Promise<{ pdf: jsPDF, filename: strin
         3: { cellWidth: 32 }    // Notes
       },
       margin: { left: margin, right: margin },
-      didDrawCell: (data) => {
-        // Add bullet points for recommended actions
-        if (data.column.index === 2 && data.section === 'body' && data.cell.text.length > 0) {
-          const text = data.cell.text;
-          if (text.length > 0 && text[0] !== '●' && text[0] !== '•') {
-            data.cell.text = ['● ' + text[0], ...text.slice(1)];
-          }
-        }
-      }
     });
   }
 
   const filename = `Summary_Report_${localReport.academicYear}_${new Date().toISOString().split('T')[0]}.pdf`;
+  console.log('PDF generation completed');
   return { pdf, filename };
 }
 
@@ -269,14 +267,26 @@ async function exportToDrive() {
 
 function getStatusColor(status: string): [number, number, number] {
   const statusLower = status.toLowerCase();
-  if (statusLower.includes('met') || statusLower.includes('exceeds')) {
-    return [34, 139, 34]; // Green
-  } else if (statusLower.includes('not met') || statusLower.includes('below')) {
-    return [220, 20, 60]; // Red
-  } else if (statusLower.includes('partially')) {
-    return [255, 140, 0]; // Orange
+
+  if (
+    statusLower.includes('not met') ||
+    statusLower.includes('below')
+  ) {
+    return [220, 20, 60];
   }
-  return [100, 100, 100]; // Gray for unknown
+
+  if (statusLower.includes('partially') || statusLower.includes('barely')) {
+    return [255, 140, 0];
+  }
+
+  if (
+    statusLower.includes('met') ||
+    statusLower.includes('exceeds')
+  ) {
+    return [34, 139, 34];
+  }
+
+  return [100, 100, 100];
 }
 
 const { expandAll, collapseAll } = useReportCollapse();
@@ -353,7 +363,7 @@ function handleRegenerate() {
 
     <!-- Header -->
     <BaseCard>
-      <h2>Summary Results {{ localReport.academicYear }}</h2>
+      <h2>Summary Results - Academic Year: {{ localReport.academicYear }}</h2>
       <p class="header-meta">
         {{ localReport.generatedDate }} |
         {{ localReport.generatedBy.join(", ") }}

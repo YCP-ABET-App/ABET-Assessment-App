@@ -6,6 +6,8 @@ import com.abetappteam.abetapp.entity.Course;
 import com.abetappteam.abetapp.entity.CourseIndicator;
 import com.abetappteam.abetapp.entity.Measure;
 import com.abetappteam.abetapp.dto.MeasureDTO;
+import com.abetappteam.abetapp.repository.MeasureRepository;
+import com.abetappteam.abetapp.repository.ScheduleEntryRepository;
 import com.abetappteam.abetapp.service.MeasureService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -46,6 +48,12 @@ public class MeasureControllerUnitTest {
 
     @MockitoBean
     private MeasureService service;
+
+    @MockitoBean
+    private MeasureRepository measureRepository;
+
+    @MockitoBean
+    private ScheduleEntryRepository scheduleEntryRepository;
 
     private Measure testMeasure;
     private MeasureDTO testDTO;
