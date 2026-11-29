@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useScheduleModals } from '@/composables/useScheduleModals';
 import { useScheduleStore } from '@/stores/scheduleStore';
-import { SEMESTER_OPTIONS } from '@/types/schedule';
+import { SEMESTER_CHOICES } from '@/types/schedule';
 
 const store = useScheduleStore();
 const {
@@ -100,11 +100,12 @@ const {
           <div class="form-group">
             <div class="group-label">Semester in {{ activeTargetCell.year }}</div>
             <div class="radio-row">
-              <label v-for="s in SEMESTER_OPTIONS" :key="s.value" class="radio-pill" :class="{ on: chosenSemester === s.value }">
+              <label v-for="s in SEMESTER_CHOICES" :key="s.value" class="radio-pill" :class="{ on: chosenSemester === s.value }">
                 <input type="radio" :value="s.value" v-model="chosenSemester" />
                 {{ s.label }}
               </label>
             </div>
+            <p v-if="chosenSemester === 'BOTH'" class="hint">Adds Fall and Spring as two separate entries.</p>
           </div>
 
           <div class="form-group">
