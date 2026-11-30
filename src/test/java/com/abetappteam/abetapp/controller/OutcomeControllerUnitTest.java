@@ -5,6 +5,7 @@ import com.abetappteam.abetapp.exception.ResourceNotFoundException;
 import com.abetappteam.abetapp.entity.Outcome;
 import com.abetappteam.abetapp.dto.OutcomeDTO;
 import com.abetappteam.abetapp.service.OutcomeService;
+import com.abetappteam.abetapp.service.PerformanceIndicatorService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +43,9 @@ public class OutcomeControllerUnitTest {
 
     @MockitoBean
     private OutcomeService service;
+
+    @MockitoBean
+    private PerformanceIndicatorService performanceIndicatorService;
 
     private Outcome testOutcome;
     private OutcomeDTO testDTO;

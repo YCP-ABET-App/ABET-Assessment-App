@@ -200,7 +200,7 @@ watch([programId, semesterId], () => {
     </div>
 
     <div v-else-if="sections.length === 0">
-      <p>No sections created for the current course.</p>
+      <p>No sections assigned for the current semester.</p>
     </div>
 
     <div v-else class="section-grid">

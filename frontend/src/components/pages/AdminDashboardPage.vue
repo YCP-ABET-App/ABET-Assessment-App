@@ -5,6 +5,7 @@ import { useUserStore } from "@/stores/user-store";
 import { useRouter } from "vue-router";
 
 
+// import NavBar from "@/components/NavBar.vue";
 import CourseListing from "@/components/CourseListing.vue";
 import ProgramInstructorsPage from "@/components/pages/ProgramInstructorsPage.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -46,15 +47,6 @@ function navigateToCombinedReport() {
   }
 }
 
-function navigateToScheduleEntry() {
-  if (!currentProgramId.value) {
-    console.error("No program selected!");
-    // You can add validation/toast notification here later
-    return;
-  }
-  router.push(`/${currentProgramId.value}/schedule-entry`);
-}
-
 function navigateToCourseCatalog() {
   router.push('/course-catalog');
 }
@@ -66,6 +58,8 @@ function navigateToCourseCatalog() {
     <NavBar
       :logged-in="isLoggedIn"
       :username="displayName"
+      :is-admin="userStore.isAdmin"
+      :is-instructor="userStore.isInstructor"
       @logout="handleLogout"
     />
 
@@ -89,24 +83,11 @@ function navigateToCourseCatalog() {
         <hr class="divider" />
 
         <div class="actions">
-          <BaseButton @click="navigateToSummary">
-            View 1-Year Summary Report
-          </BaseButton>
-          <BaseButton @click="navigateToMultiYearReport">
-            View Multi-Year Summary Report
-          </BaseButton>
           <BaseButton
             @click="navigateToCombinedReport"
             variant="primary"
           >
-            View Combined Summary Report
-          </BaseButton>
-          <BaseButton
-            @click="navigateToScheduleEntry"
-            variant="primary"
-            class="ml-2"
-          >
-            Schedule Entry
+            Generate Summary Report
           </BaseButton>
           <BaseButton @click="navigateToCourseCatalog">
             Course Catalog

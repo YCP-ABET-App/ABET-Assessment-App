@@ -34,14 +34,18 @@ const section_obj = ref({
 })
 const semester_name = ref('');
 const instructors = ref<Instructor[]>([]);
+const instructorUserIds = ref<number[]>([]);
 const programColumns = ref<ProgramColumn[]>([]);
 const addablePrograms = ref<{ id: number; name: string }[]>([]);
 const selectedAddProgramId = ref<number | null>(null);
 const addingProgram = ref(false);
 
-const canAddProgram = computed(() =>
-  instructors.value.some((instructor) => instructor.id === userStore.userId)
-);
+const canAddProgram = computed(() => {
+  const currentUserId = Number(userStore.userId);
+  if (!Number.isFinite(currentUserId) || currentUserId <= 0) return false;
+  return instructorUserIds.value.some((id) => id === currentUserId)
+    || instructors.value.some((instructor) => Number(instructor.id) === currentUserId);
+});
 
 // Modal state
 const selectedInstructor = ref<Instructor | null>(null);
@@ -82,8 +86,9 @@ async function fetch_instructor_ids() {
     const { data } = await api.get(`/section-user`, {params:{"sectionId": section_id.value}});
     let instructorIds: number[] = [];
     for(const entry of data.data){
-      instructorIds.push(entry.userId)
+      instructorIds.push(Number(entry.userId))
     }
+    instructorUserIds.value = instructorIds.filter((id) => Number.isFinite(id) && id > 0);
 
     // Fetch full instructor details for each ID
     const instructorPromises = instructorIds.map(async (id: number) => {
@@ -147,6 +152,13 @@ async function fetch_indicator_ids() {
   }
 }
 
+function extractList(payload: any): any[] {
+  const data = payload?.data ?? payload;
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.content)) return data.content;
+  return [];
+}
+
 async function loadAddablePrograms() {
   addablePrograms.value = [];
   try {
@@ -156,13 +168,36 @@ async function loadAddablePrograms() {
         courseId: section_obj.value.course_id
       }
     });
-    const scheduledIds = [...new Set((seRes.data?.data ?? []).map((e: { programId: number }) => e.programId))];
-    const existing = new Set(programColumns.value.map((column) => column.programId));
-    const programRes = await api.get(`/program`, { params: { page: 0, size: 100 } });
-    const programs = programRes.data?.content ?? [];
-    addablePrograms.value = programs.filter(
-      (program: { id: number; name: string }) => scheduledIds.includes(program.id) && !existing.has(program.id)
+    const scheduledIds = [...new Set(
+      extractList(seRes.data)
+        .map((entry: { programId: number }) => Number(entry.programId))
+        .filter((id) => Number.isFinite(id) && id > 0)
+    )];
+
+    const spRes = await api.get(`/section-program`, {
+      params: { sectionId: section_id.value }
+    });
+    const existing = new Set(
+      extractList(spRes.data)
+        .map((sp: { programId: number }) => Number(sp.programId))
+        .filter((id) => Number.isFinite(id) && id > 0)
     );
+
+    const addableIds = scheduledIds.filter((id) => !existing.has(id));
+    const named = await Promise.all(addableIds.map(async (id) => {
+      try {
+        const programRes = await api.get(`/program/${id}`);
+        const program = programRes.data?.data ?? programRes.data;
+        return {
+          id,
+          name: program?.name ?? `Program ${id}`
+        };
+      } catch (error) {
+        console.error(`Error fetching program ${id}:`, error);
+        return { id, name: `Program ${id}` };
+      }
+    }));
+    addablePrograms.value = named;
   } catch (error) {
     console.error('Error loading programs that can be added:', error);
   }
@@ -323,7 +358,7 @@ initialize();
               <IndicatorListing
                 :piid="entry.indicatorId"
                 :section_id="section_id"
-                :instructor_id="instructors.some((instructor) => Number(instructor.id) === Number(userStore.userId)) ? userStore.userId : undefined"
+                :instructor_id="canAddProgram ? userStore.userId : undefined"
                 :program_id="column.programId"
                 :schedule_entry_id="entry.scheduleEntryId"
                 :semester_id="section_obj.semester_id"

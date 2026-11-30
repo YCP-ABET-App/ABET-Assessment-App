@@ -150,7 +150,7 @@ class SemesterRepositoryTest extends BaseRepositoryTest {
                 2024, Semester.SemesterType.SPRING, 1L));
         semesterRepository.save(TestDataBuilder.createSemester("Summer 2024", "SUMMER-2024",
                 LocalDate.of(2024, 6, 1), LocalDate.of(2024, 8, 15),
-                2024, Semester.SemesterType.SUMMER, 2L));
+                2024, Semester.SemesterType.TBD, 2L));
         flush();
         clearContext();
 

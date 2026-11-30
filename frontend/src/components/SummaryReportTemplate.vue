@@ -92,7 +92,10 @@ async function generateSummaryReportPDF(): Promise<{ pdf: jsPDF, filename: strin
   // Academic year - centered
   pdf.setFontSize(18);
   pdf.setFont('helvetica', 'normal');
-  const academicYear = `Academic Year: ${localReport.academicYear}`;
+  const academicYear = localReport.periodHeading
+    || (localReport.semesterName
+      ? `Academic Semester: ${localReport.semesterName}`
+      : `Academic Year: ${localReport.academicYear}`);
   const yearWidth = pdf.getTextWidth(academicYear);
   pdf.text(academicYear, (pageWidth - yearWidth) / 2, yPosition);
   yPosition += 20;
@@ -363,7 +366,7 @@ function handleRegenerate() {
 
     <!-- Header -->
     <BaseCard>
-      <h2>Summary Results - Academic Year: {{ localReport.academicYear }}</h2>
+      <h2>Summary Results - {{ localReport.periodHeading || `Academic Semester: ${localReport.semesterName || localReport.academicYear}` }}</h2>
       <p class="header-meta">
         {{ localReport.generatedDate }} |
         {{ localReport.generatedBy.join(", ") }}

@@ -1,4 +1,8 @@
 <script lang="ts" setup>
+import { computed } from "vue";
+import { storeToRefs } from "pinia";
+import { useUserStore } from "@/stores/user-store";
+
 const props = defineProps({
   loggedIn: Boolean,
   username: String,
@@ -8,6 +12,12 @@ const props = defineProps({
 })
 
 const emit = defineEmits(["logout"])
+
+const { currentProgramId } = storeToRefs(useUserStore())
+
+const scheduleEntryPath = computed(() =>
+  currentProgramId.value ? `/${currentProgramId.value}/schedule-entry` : null
+)
 </script>
 
 <template>
@@ -28,6 +38,14 @@ const emit = defineEmits(["logout"])
         <template v-if="isAdmin && isInstructor">
           <div class="nav-divider"></div>
           <router-link to="/admin-dashboard" class="nav_button">Admin</router-link>
+          <div class="nav-divider"></div>
+          <router-link
+            v-if="scheduleEntryPath"
+            :to="scheduleEntryPath"
+            class="nav_button"
+          >
+            Schedule
+          </router-link>
         </template>
 
           <div class="nav-divider"/>

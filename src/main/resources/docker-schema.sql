@@ -581,9 +581,9 @@ VALUES
     (8, 8, 1, TRUE),
     (9, 9, 1, TRUE);
 
-------------------------------------------------------------
--- Schedule Entry (Map courses to performance indicators)
-------------------------------------------------------------
+---------------------------------------------------------------------
+-- Schedule Entry (Map courses to performance indicators) Spring 2024
+---------------------------------------------------------------------
 -- CS 101 indicators
 INSERT INTO schedule_entry (id, semester_id, course_id, program_id, indicator_id, is_active)
 VALUES
@@ -659,6 +659,29 @@ VALUES
     (38, 2, 1, 2, 27, TRUE),  -- EE 1.1
     (39, 2, 1, 2, 28, TRUE),  -- EE 1.2
     (40, 2, 1, 2, 29, TRUE);  -- EE 1.3
+
+
+--------------------------------------------------------------------
+-- Schedule Entry (Map courses to performance indicators) Fall 2024
+--------------------------------------------------------------------
+-- CS 201 indicators
+INSERT INTO schedule_entry (id, semester_id, course_id, program_id, indicator_id, is_active)
+VALUES
+    (41, 3, 2, 1, 1, TRUE),   -- 1.1: Interpret computational problem
+    (42, 3, 2, 1, 2, TRUE),   -- 1.2: Analyze and choose principles
+    (43, 3, 2, 1, 6, TRUE),   -- 1.6: Asymptotic notation
+    (44, 3, 2, 1, 11, TRUE),  -- 2.5: Runtime benchmark data (used as 1.6)
+    (45, 3, 2, 1, 22, TRUE),  -- 6.1: Programming proficiency
+    (46, 3, 2, 1, 23, TRUE),  -- 6.2: User interfaces
+    (47, 3, 2, 1, 25, TRUE); -- 6.4: Automated tests (used as 6.3)
+
+-- CS 101 indicators
+INSERT INTO schedule_entry (id, semester_id, course_id, program_id, indicator_id, is_active)
+VALUES
+    (48, 3, 1, 1, 1, TRUE),   -- 1.1: Interpret computational problem
+    (49, 3, 1, 1, 3, TRUE),   -- 1.3: Define a solution
+    (50, 3, 1, 1, 22, TRUE);  -- 6.1: Programming proficiency
+
 
 ------------------------------------------------------------
 -- MEASURES (Based on Summary Report data)

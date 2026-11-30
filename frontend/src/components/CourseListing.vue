@@ -3,7 +3,6 @@ import { ref, watch, onMounted } from "vue";
 import api from "@/api";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import CourseInspectModal from "./CourseInspectModal.vue";
-import NewCourseModal from "./NewCourseModal.vue";
 import CourseEditorModal from "./CourseEditorModal.vue";
 
 interface Course {
@@ -27,25 +26,8 @@ const editingCourse = ref<Course | null>(null);
 
 const selectedCourse = ref<Course | null>(null);
 
-const isNewCourseModalOpen = ref(false);
-
 function startEdit(course: Course) {
   editingCourse.value = course;
-}
-
-async function saveNewCourse(data: any) {
-  try {
-    await api.post("/courses", {
-      courseCode: data.courseCode,
-      courseName: data.courseName,
-      courseDescription: data.courseDescription,
-      studentCount: data.studentCount,
-      isActive: true
-    });
-    loadCourses(); // Refresh the list
-  } catch (err) {
-    console.error("Failed to save course:", err);
-  }
 }
 
 async function loadCourses() {
@@ -95,60 +77,58 @@ function selectCourse(course: Course) {
       <p>{{ error }}</p>
     </div>
 
-    <div v-else-if="courses.length === 0" class="empty-state">
-      <p>No courses scheduled for evaluation this semester.</p>
-    </div>
+    <div v-else class="course-grid-wrap">
+      <p v-if="courses.length === 0" class="empty-state">
+        No courses scheduled for evaluation this semester.
+      </p>
 
-    <div v-else class="course-grid">
+      <div class="course-grid">
+        <BaseCard
+          v-for="course in courses"
+          :key="course.id"
+          variant="elevated"
+          hoverable
+          class="course-card"
+          @click="selectCourse(course)"
+        >
+          <div class="course-card-content">
+            <div class="course-code">{{ course.courseCode }}</div>
+            <div class="course-info">
+              <h3 class="course-name">{{ course.courseName }}</h3>
+            </div>
 
-      <BaseCard
-        v-for="course in courses"
-        :key="course.id"
-        variant="elevated"
-        hoverable
-        class="course-card"
-        @click="selectCourse(course)"
-      >
-        <div class="course-card-content">
-          <div class="course-code">{{ course.courseCode }}</div>
-          <div class="course-info">
-            <h3 class="course-name">{{ course.courseName }}</h3>
+            <button
+              class="simple-edit-btn"
+              @click.stop="startEdit(course)"
+              title="Edit course"
+            >
+              <img src="@/assets/icons/edit-pencil.svg" alt="Edit" class="edit-icon" />
+            </button>
           </div>
+        </BaseCard>
 
-          <button
-            class="simple-edit-btn"
-            @click.stop="startEdit(course)"
-            title="Edit course"
+        <router-link
+          v-if="programId"
+          :to="`/${programId}/schedule-entry`"
+          class="add-course-link"
+        >
+          <BaseCard
+            variant="bordered"
+            hoverable
+            class="course-card add-new-card"
           >
-            <img src="@/assets/icons/edit-pencil.svg" alt="Edit" class="edit-icon" />
-          </button>
-        </div>
-      </BaseCard>
-
-      <BaseCard
-        variant="bordered"
-        hoverable
-        class="course-card add-new-card"
-        @click="isNewCourseModalOpen = true"
-      >
-        <div class="add-new-content">
-          <span class="plus-icon">+</span>
-          <span class="add-text">New Course</span>
-        </div>
-      </BaseCard>
-
+            <div class="add-new-content">
+              <span class="add-text">+New Course through Schedule Entry</span>
+            </div>
+          </BaseCard>
+        </router-link>
+      </div>
     </div>
 
     <!-- @vue-ignore -->
     <CourseInspectModal
       :course="selectedCourse"
       @close="selectedCourse = null"
-    />
-
-    <NewCourseModal
-      :is-open="isNewCourseModalOpen"
-      @close="isNewCourseModalOpen = false"
-      @submitted="saveNewCourse"
     />
 
     <CourseEditorModal
@@ -192,6 +172,32 @@ function selectCourse(course: Course) {
   cursor: pointer;
   transition: all 0.2s ease;
   height: 100%;
+}
+
+.add-course-link {
+  display: block;
+  height: 100%;
+  text-decoration: none;
+  color: inherit;
+}
+
+.add-new-card :deep(.base-card) {
+  height: 100%;
+}
+
+.add-new-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  height: 100%;
+  text-align: center;
+}
+
+.add-text {
+  font-weight: 600;
+  font-size: 1.1rem;
+  color: var(--color-text-primary);
 }
 
 .course-card-content {

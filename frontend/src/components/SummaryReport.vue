@@ -202,7 +202,7 @@ onMounted(() => {
     <!-- Error -->
     <div v-else-if="error" class="error-state">
       <p>{{ error }}</p>
-      <BaseButton variant="primary" @click="loadReportData">
+      <BaseButton variant="primary" @click="() => loadReportData()">
         Retry
       </BaseButton>
     </div>
@@ -214,8 +214,8 @@ onMounted(() => {
         student-count-label="Students in Course:"
         @save="saveReportToBackend"
         @import="() => console.log('import!')"
-        @regenerate="loadReportData"
-        @reload="loadReportData"
+        @regenerate="() => loadReportData()"
+        @reload="() => loadReportData()"
       />
     </div>
 

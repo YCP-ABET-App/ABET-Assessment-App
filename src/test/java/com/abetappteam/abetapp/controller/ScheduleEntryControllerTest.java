@@ -102,7 +102,7 @@ class ScheduleEntryControllerTest extends BaseControllerTest {
                         .content(toJson(testScheduleEntry)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.message").value("SectionUser created successfully"))
+                .andExpect(jsonPath("$.message").value("ScheduleEntry created successfully"))
                 .andExpect(jsonPath("$.data.id").value(1))
                 .andExpect(jsonPath("$.data.semesterId").value(1))
                 .andExpect(jsonPath("$.data.courseId").value(10))
@@ -116,7 +116,7 @@ class ScheduleEntryControllerTest extends BaseControllerTest {
     void shouldReturnErrorWhenDuplicateScheduleEntryExists() throws Exception {
         when(scheduleEntryService.createScheduleEntry(1, 10, 2, 3))
                 .thenThrow(new IllegalArgumentException(
-                        "This user is already assigned to the given section."));
+                        "This schedule entry already exists."));
 
         mockMvc.perform(post("/api/schedule-entry")
                         .contentType(MediaType.APPLICATION_JSON)

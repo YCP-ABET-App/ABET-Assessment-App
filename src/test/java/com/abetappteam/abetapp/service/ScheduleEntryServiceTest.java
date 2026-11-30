@@ -56,7 +56,7 @@ class ScheduleEntryServiceTest extends BaseServiceTest {
 
     @Test
     void shouldCreateScheduleEntry() {
-        when(repository.existsBySemesterIdAndCourseIdAndProgramIdAndIndicatorId(1, 10, 2, 3))
+        when(repository.existsBySemesterIdAndCourseIdAndProgramIdAndIndicatorId(1, 10, 3, 2))
                 .thenReturn(false);
         when(repository.save(any(ScheduleEntry.class))).thenReturn(testScheduleEntry);
 
@@ -66,7 +66,7 @@ class ScheduleEntryServiceTest extends BaseServiceTest {
         assertThat(created.getId()).isEqualTo(1L);
 
         ArgumentCaptor<ScheduleEntry> captor = ArgumentCaptor.forClass(ScheduleEntry.class);
-        verify(repository).existsBySemesterIdAndCourseIdAndProgramIdAndIndicatorId(1, 10, 2, 3);
+        verify(repository).existsBySemesterIdAndCourseIdAndProgramIdAndIndicatorId(1, 10, 3, 2);
         verify(repository).save(captor.capture());
         ScheduleEntry saved = captor.getValue();
         assertThat(saved.getSemesterId()).isEqualTo(1);
@@ -77,12 +77,12 @@ class ScheduleEntryServiceTest extends BaseServiceTest {
 
     @Test
     void shouldThrowWhenDuplicateScheduleEntryExists() {
-        when(repository.existsBySemesterIdAndCourseIdAndProgramIdAndIndicatorId(1, 10, 2, 3))
+        when(repository.existsBySemesterIdAndCourseIdAndProgramIdAndIndicatorId(1, 10, 3, 2))
                 .thenReturn(true);
 
         assertThatThrownBy(() -> scheduleEntryService.createScheduleEntry(1, 10, 2, 3))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("This user is already assigned to the given section.");
+                .hasMessageContaining("This schedule entry already exists.");
 
         verify(repository, never()).save(any());
     }

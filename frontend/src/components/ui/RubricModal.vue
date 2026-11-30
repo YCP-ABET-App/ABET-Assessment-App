@@ -17,6 +17,8 @@ const {
   chooseSaveMethod,
   backFromSaveFlow,
   saveRubric,
+  rubricSaveError,
+  savingRubric
 } = useScheduleModals();
 
 function shownError(key: keyof typeof rubricErrors.value) {
@@ -142,7 +144,7 @@ function handleCancel() {
           <p class="confirm-ask">{{ warningCopy.ask }}</p>
         </div>
       </div>
-
+      <p v-if="rubricSaveError" class="field-error">{{ rubricSaveError }}</p>
       <div class="modal-actions">
         <button class="btn-cancel" type="button" @click="handleCancel">
           {{ saveStep === 'edit' ? 'Cancel' : 'Back' }}
@@ -150,8 +152,8 @@ function handleCancel() {
         <button v-if="saveStep === 'edit'" class="btn-save" type="button" @click="beginSaveReview">
           Review Changes
         </button>
-        <button v-else-if="saveStep === 'warn'" class="btn-save" type="button" @click="saveRubric">
-          {{ warningCopy.confirm }}
+        <button class="btn-save" :disabled="savingRubric" @click="saveRubric">
+          {{ savingRubric ? 'Saving...' : 'Save' }}
         </button>
       </div>
     </div>

@@ -7,6 +7,10 @@ import type {
 } from '@/types/schedule';
 import { TBD, SEMESTER_OPTIONS } from '@/types/schedule';
 import {
+  scheduleApi, apiErrorMessage,
+  type ScheduleRow, type PiPayload, type OutcomePayload,
+} from '@/api/scheduleApi';
+import {
   compareCourseCodes, courseCodesMatch, parseCourseCode,
   TEXT_LIMITS, validateDescriptiveText,
 } from '@/utils/scheduleValidation';
@@ -15,115 +19,126 @@ function emptyRubric(): PiRubric {
   return { below: '', met: '', exceeds: '' };
 }
 
-function makePi(name: string, definition: string, rubric?: Partial<PiRubric>): PerformanceIndicatorDetail {
-  return { name, definition, rubric: { ...emptyRubric(), ...rubric } };
+function makePi(name: string, indicatorNumber: number, definition: string, rubric?: Partial<PiRubric>): PerformanceIndicatorDetail {
+  return { dbId: null, indicatorNumber, name, definition, rubric: { ...emptyRubric(), ...rubric } };
 }
 
-//May need to fix how handling. In current form will send "Both" as if it were semester and search for that semester ID, that won't
-//work when sending to backend, so need to fix and make a way that way both will check which year it is in, and designate the Fall for year
-//start and spring for year end (i.e., how normal semesters are designated).
 const SEMESTER_LABEL: Record<SemesterSlot, string> = {
-  FALL: 'Fall', SPRING: 'Spring', BOTH: 'BOTH', TBD: 'TBD',
+  FALL: 'Fall', SPRING: 'Spring', TBD: 'TBD',
 };
 
+const WINDOW_SIZE = 6;          // years shown at once
+const MAX_FUTURE_YEARS = 10;    // how far past the current academic year you can scroll
+/* Past years are read-only in the UI. Keep in sync with assertEditable() in ScheduleEntryService. */
+const LOCK_PAST_YEARS = true;
+
+/* Academic years start in July. */
+function currentAcademicStartYear(): number {
+  const now = new Date();
+  return now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+}
+const yearLabel = (start: number) => `${start}-${start + 1}`;
+const startOf = (label: string) => parseInt(label.split('-')[0], 10);
+
 export const useScheduleStore = defineStore('schedule', () => {
-  const academicYears = ['2024-2025', '2025-2026', '2026-2027', '2027-2028', '2028-2029', '2029-2030'];
-  /* Grid columns: years, then the TBD column last. */
-  const scheduleColumns = [...academicYears, TBD];
+  // ---------- state ----------
+  const programId = ref<number | null>(null);
+  const defaultSemesterId = ref<number | null>(null);   // used only when creating brand-new outcomes
+  const loading = ref(false);
+  const saving = ref(false);
+  const loadError = ref('');
+
   const highlightQuery = ref('');
 
-  const soPiMap = reactive<OutcomeMapping[]>([
-    {
-      id: 1,
-      description: 'Students show professional working behavior',
-      pis: [
-        makePi('PI 1.1', 'Demonstrates professional communication and collaboration in team settings.', {
-          below: 'Rarely communicates professionally; struggles to collaborate.',
-          met: 'Communicates clearly and collaborates appropriately most of the time.',
-          exceeds: 'Consistently leads professional collaboration and elevates team communication.',
-        }),
-        makePi('PI 1.2', 'Applies ethical standards and takes responsibility for work products.', {
-          below: 'Overlooks ethical considerations or ownership of deliverables.',
-          met: 'Follows ethical standards and accepts responsibility for assigned work.',
-          exceeds: 'Proactively raises ethical concerns and mentors peers on accountability.',
-        }),
-      ],
-    },
-    {
-      id: 2,
-      description: 'Students can apply mathematical foundations',
-      pis: [
-        makePi('PI 2.1', 'Selects and applies appropriate mathematical models to computing problems.', {
-          below: 'Cannot identify suitable models or applies them incorrectly.',
-          met: 'Chooses suitable models and applies them with minor guidance.',
-          exceeds: 'Independently selects optimal models and justifies the approach rigorously.',
-        }),
-        makePi('PI 2.2', 'Interprets quantitative results and relates them to system behavior.', {
-          below: 'Misinterprets results or cannot connect them to the system.',
-          met: 'Correctly interprets results and relates them to expected behavior.',
-          exceeds: 'Draws insightful conclusions and anticipates edge-case behavior.',
-        }),
-      ],
-    },
-    {
-      id: 3,
-      description: 'Students can design and implement solutions',
-      pis: [
-        makePi('PI 3.1', 'Designs modular, maintainable solutions that meet stated requirements.', {
-          below: 'Design is incomplete, brittle, or fails key requirements.',
-          met: 'Design meets requirements with acceptable structure and clarity.',
-          exceeds: 'Design is elegant, extensible, and clearly documents trade-offs.',
-        }),
-        makePi('PI 3.2', 'Implements and verifies working solutions against acceptance criteria.', {
-          below: 'Implementation fails tests or lacks verification evidence.',
-          met: 'Implementation passes acceptance criteria with basic verification.',
-          exceeds: 'Delivers robust verification coverage and handles edge cases well.',
-        }),
-      ],
-    },
-    {
-      id: 4,
-      description: 'Students recognize professional responsibilities and make informed judgments',
-      pis: [
-        makePi('PI 4.1', 'Evaluates ethical, legal, and professional issues in computing contexts.'),
-        makePi('PI 4.2', 'Makes informed judgments considering the impact of computing solutions.'),
-      ],
-    },
-    {
-      id: 5,
-      description: 'Students function effectively on a team whose members together provide leadership',
-      pis: [
-        makePi('PI 5.1', 'Contributes to team planning, execution, and shared decision making.'),
-        makePi('PI 5.2', 'Supports team leadership and collaborative problem solving.'),
-      ],
-    },
-    {
-      id: 6,
-      description: 'Students communicate effectively with a range of audiences',
-      pis: [
-        makePi('PI 6.1', 'Produces clear written technical communication for the intended audience.'),
-        makePi('PI 6.2', 'Delivers effective oral explanations of computing work.'),
-      ],
-    },
-  ]);
-
-  const allAvailableCourses = ref([
-    'CS 101', 'CS 201', 'CS 320', 'CS 330', 'CS 335',
-    'CS 340', 'CS 350', 'CS 360', 'CS 400', 'CS 402',
-    'CS 420', 'CS 456', 'CS 499', 'MATH 210',
-  ]);
-
+  const soPiMap = reactive<OutcomeMapping[]>([]);
+  const allAvailableCourses = ref<string[]>([]);
+  const courseIds = reactive<Record<string, number>>({});
   const mappings = reactive<ScheduleMapping[]>([]);
+
+  /* Saved rows we cannot show (outside the 6-year window, unknown course, ...). Re-sent verbatim so a save never drops them. */
+  const passthroughRows = ref<ScheduleRow[]>([]);
+  const pendingDeactivations = ref<{ id: number; payload: PiPayload }[]>([]);
+  const savedSnapshot = ref('');
   let nextId = 1;
+
+  // ---------- 6-year window ----------
+  const windowStart = ref<number>(currentAcademicStartYear());
+  const earliestYear = ref<number>(currentAcademicStartYear());   // set from semesters/entries on load
+  let windowInitialized = false;
+
+  const maxDataYear = computed(() =>
+    Math.max(0, ...mappings.filter(m => m.year !== TBD).map(m => startOf(m.year))));
+  const latestYear = computed(() => Math.max(currentAcademicStartYear() + MAX_FUTURE_YEARS, maxDataYear.value));
+
+  /** The 6 visible year columns. */
+  const academicYears = computed(() =>
+    Array.from({ length: WINDOW_SIZE }, (_, i) => yearLabel(windowStart.value + i)));
+  /** Visible columns + the TBD column (always last). */
+  const scheduleColumns = computed(() => [...academicYears.value, TBD]);
+  /** Every selectable year (earliest .. latest) + TBD, for pickers outside the grid. */
+  const allYearColumns = computed(() => [
+    ...Array.from({ length: latestYear.value - earliestYear.value + 1 }, (_, i) => yearLabel(earliestYear.value + i)),
+    TBD,
+  ]);
+  const windowLabel = computed(() => `${academicYears.value[0]} to ${academicYears.value[WINDOW_SIZE - 1]}`);
+  const canShiftBack = computed(() => windowStart.value > earliestYear.value);
+  const canShiftForward = computed(() => windowStart.value + WINDOW_SIZE - 1 < latestYear.value);
+  const outsideWindowCount = computed(() =>
+    mappings.filter(m => m.year !== TBD && !academicYears.value.includes(m.year)).length);
+
+  function clampWindow(start: number): number {
+    const max = Math.max(earliestYear.value, latestYear.value - WINDOW_SIZE + 1);
+    return Math.min(Math.max(start, earliestYear.value), max);
+  }
+  function shiftWindow(delta: number) { windowStart.value = clampWindow(windowStart.value + delta); }
+  function jumpToCurrent() { windowStart.value = clampWindow(currentAcademicStartYear()); }
+  function jumpToEarliest() { windowStart.value = clampWindow(earliestYear.value); }
+
+  /* Advisory only: the backend is the authority (it checks each semester's real dates). */
+  function isLockedYear(year: string): boolean {
+    if (!LOCK_PAST_YEARS || year === TBD) return false;
+    return new Date() > new Date(startOf(year) + 1, 4, 8, 23, 59);   // spring ends ~May 8
+  }
 
   const outcomes = computed(() => soPiMap.map(so => so.id));
   const courses = computed(() => [...allAvailableCourses.value].sort(compareCourseCodes));
+  const mappedCourses = computed(() => [...new Set(mappings.map(m => m.course))].sort(compareCourseCodes));
 
-  /** Courses that appear anywhere in the schedule (drives the read-only matrix). */
-  const mappedCourses = computed(() =>
-    [...new Set(mappings.map(m => m.course))].sort(compareCourseCodes),
-  );
+  // ---------- backend row conversion ----------
+  function buildRows(): { rows: ScheduleRow[]; errors: string[] } {
+    const rows: ScheduleRow[] = [...passthroughRows.value];
+    const errors: string[] = [];
 
+    for (const m of mappings) {
+      const so = soPiMap.find(s => s.id === m.outcome);
+      const courseId = courseIds[m.course];
+      if (!so) { errors.push(`Outcome ${m.outcome} was not found.`); continue; }
+      if (courseId == null) { errors.push(`${m.course} has not been created yet.`); continue; }
+
+      if (m.year === TBD) {
+        if (so.dbId == null) { errors.push(`Outcome ${so.id} has not been saved yet (open one of its PIs and save it).`); continue; }
+        rows.push({ courseId, semesterType: 'TBD', academicYear: null, indicatorId: null, outcomeId: so.dbId });
+        continue;
+      }
+      for (const n of m.piNumbers) {
+        const pi = so.pis[n - 1];
+        if (!pi || pi.dbId == null) { errors.push(`${pi?.name ?? `PI ${so.id}.${n}`} has not been saved yet (open it and save).`); continue; }
+        rows.push({
+          courseId, semesterType: m.semester as ScheduleRow['semesterType'],
+          academicYear: parseInt(m.year.split('-')[0], 10), indicatorId: pi.dbId, outcomeId: null,
+        });
+      }
+    }
+    return { rows, errors };
+  }
+
+  function snapshotOf(rows: ScheduleRow[]): string {
+    return JSON.stringify(rows.map(r => JSON.stringify(r)).sort());
+  }
+
+  const dirty = computed(() => snapshotOf(buildRows().rows) !== savedSnapshot.value);
+
+  /* Unit of "what would be sent" for tooling / debugging. */
   const backendRows = computed<BackendScheduleRow[]>(() =>
     mappings.flatMap((m): BackendScheduleRow[] =>
       m.year === TBD
@@ -132,8 +147,125 @@ export const useScheduleStore = defineStore('schedule', () => {
           course: m.course, academicYear: m.year, semester: m.semester,
           outcomeId: m.outcome, piNumber: pi, outcomeLevel: false,
         })),
-    ),
-  );
+    ));
+
+  // ---------- load ----------
+  async function load(pid: number, semesterId: number | null) {
+    programId.value = pid;
+    defaultSemesterId.value = semesterId;
+    loading.value = true;
+    loadError.value = '';
+    try {
+      const [courseList, outcomeList, rows, semesterList] = await Promise.all([
+        scheduleApi.getCourses(),
+        scheduleApi.getOutcomesWithIndicators(pid),
+        scheduleApi.loadSchedule(pid),
+        scheduleApi.getSemesters().catch(() => [] as any[]),   // only used to find the earliest year
+      ]);
+
+      // courses
+      allAvailableCourses.value = courseList.map((c: any) => c.courseCode);
+      Object.keys(courseIds).forEach(k => delete courseIds[k]);
+      courseList.forEach((c: any) => { courseIds[c.courseCode] = c.id; });
+      const idToCode = new Map<number, string>(courseList.map((c: any) => [c.id, c.courseCode]));
+
+      // outcomes: if several active versions share a number, keep the newest
+      const byNumber = new Map<number, any>();
+      for (const item of outcomeList) {
+        const prev = byNumber.get(item.outcome.number);
+        if (!prev || (item.outcome.semesterId ?? 0) > (prev.outcome.semesterId ?? 0)) byNumber.set(item.outcome.number, item);
+      }
+      const built: OutcomeMapping[] = [...byNumber.values()]
+        .sort((a, b) => a.outcome.number - b.outcome.number)
+        .map(({ outcome: o, indicators, maxIndicatorNumber }) => ({
+          id: o.number, dbId: o.id, semesterId: o.semesterId ?? null,
+          evaluation: o.evaluation ?? null, value: o.value ?? null,
+          maxIndicatorNumber: maxIndicatorNumber ?? 0,
+          description: o.description ?? '',
+          pis: [...indicators]
+            .filter((pi: any) => pi.indicatorNumber > 0)
+            .sort((a: any, b: any) => a.indicatorNumber - b.indicatorNumber)
+            .map((pi: any, i: number): PerformanceIndicatorDetail => ({
+              dbId: pi.id, indicatorNumber: pi.indicatorNumber, name: `PI ${o.number}.${i + 1}`,
+              definition: pi.description ?? '',
+              rubric: { below: pi.belowRubric ?? '', met: pi.metRubric ?? '', exceeds: pi.exceedsRubric ?? '' },
+            })),
+        }));
+      soPiMap.splice(0, soPiMap.length, ...built);
+
+      // earliest year that has any semester or entry (bounds the window's back button)
+      const dataYears: number[] = [currentAcademicStartYear()];
+      semesterList
+        .filter((s: any) => s.programId === pid && s.type !== 'TBD' && s.academicYear != null)
+        .forEach((s: any) => dataYears.push(s.academicYear));
+      rows.forEach(r => { if (r.academicYear != null) dataYears.push(r.academicYear); });
+      earliestYear.value = Math.min(...dataYears);
+      if (!windowInitialized) {
+        windowStart.value = currentAcademicStartYear();
+        windowInitialized = true;
+      }
+
+      // schedule rows -> grid mappings (every year is kept; the window only decides what is drawn)
+      const outcomeByDbId = new Map<number, number>(soPiMap.filter(s => s.dbId != null).map(s => [s.dbId as number, s.id]));
+      const piByDbId = new Map<number, { outcome: number; n: number }>();
+      soPiMap.forEach(so => so.pis.forEach((pi, i) => { if (pi.dbId != null) piByDbId.set(pi.dbId, { outcome: so.id, n: i + 1 }); }));
+
+      mappings.splice(0, mappings.length);
+      const pass: ScheduleRow[] = [];
+      const pushRaw = (course: string, outcome: number, year: string, semester: SemesterSlot, pis: number[]) => {
+        const existing = mappings.find(m => m.course === course && m.outcome === outcome && m.year === year && m.semester === semester);
+        if (existing) existing.piNumbers = [...new Set([...existing.piNumbers, ...pis])].sort((a, b) => a - b);
+        else mappings.push({ id: `m${nextId++}`, course, outcome, year, semester, piNumbers: pis });
+      };
+
+      for (const row of rows) {
+        const code = idToCode.get(row.courseId);
+        if (!code) { pass.push(row); continue; }
+        if (row.semesterType === 'TBD') {
+          const outcome = row.outcomeId != null ? outcomeByDbId.get(row.outcomeId) : undefined;
+          if (outcome == null) { pass.push(row); continue; }
+          pushRaw(code, outcome, TBD, TBD, []);
+        } else {
+          const hit = row.indicatorId != null ? piByDbId.get(row.indicatorId) : undefined;
+          const year = `${row.academicYear}-${(row.academicYear ?? 0) + 1}`;
+          // Legacy Summer/Winter rows (or unknown PIs) are kept untouched via passthrough.
+          const st = row.semesterType as string;
+          if (!hit || (st !== 'FALL' && st !== 'SPRING')) { pass.push(row); continue; }
+          pushRaw(code, hit.outcome, year, st, [hit.n]);
+        }
+      }
+      passthroughRows.value = pass;
+      pendingDeactivations.value = [];
+      savedSnapshot.value = snapshotOf(buildRows().rows);
+    } catch (err) {
+      loadError.value = apiErrorMessage(err, 'Failed to load the schedule.');
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  // ---------- save ----------
+  /* Throws Error(message) on failure. A message containing "in progress" means the caller should confirm and retry. */
+  async function save(confirmCurrent = false) {
+    if (programId.value == null) throw new Error('No program selected.');
+    const { rows, errors } = buildRows();
+    if (errors.length) throw new Error(errors[0]);
+
+    saving.value = true;
+    try {
+      const result = await scheduleApi.saveSchedule(programId.value, rows, confirmCurrent);
+      // Retire PIs the user removed (after their schedule entries were deactivated above).
+      for (const p of pendingDeactivations.value) {
+        await scheduleApi.updateIndicator(p.id, { ...p.payload, isActive: false });
+      }
+      await load(programId.value, defaultSemesterId.value);
+      return result;
+    } catch (err) {
+      throw new Error(apiErrorMessage(err, 'Failed to save the schedule.'));
+    } finally {
+      saving.value = false;
+    }
+  }
 
   // ---------- helpers ----------
   function piCountForOutcome(outcomeId: number): number {
@@ -169,23 +301,19 @@ export const useScheduleStore = defineStore('schedule', () => {
     return mappings.filter(m => m.course === course && m.outcome === outcome);
   }
 
-  /** PI numbers a course already covers for an outcome (real semesters only). */
   function courseOutcomePis(course: string, outcome: number): number[] {
     const set = new Set<number>();
     courseOutcomeEntries(course, outcome).forEach(m => m.piNumbers.forEach(n => set.add(n)));
     return [...set].sort((a, b) => a - b);
   }
 
-  /** Short text like "PI 1.1, PI 1.2" or "TBD" — empty if the course has no entry for the outcome. */
   function courseSummary(course: string, outcome: number): string {
     const entries = courseOutcomeEntries(course, outcome);
     if (!entries.length) return '';
     const pis = courseOutcomePis(course, outcome).map(n => piName(outcome, n));
-    const hasTbd = entries.some(m => m.year === TBD);
-    return [...pis, ...(hasTbd ? ['TBD'] : [])].join(', ');
+    return [...pis, ...(entries.some(m => m.year === TBD) ? ['TBD'] : [])].join(', ');
   }
 
-  /** piNumber -> where that PI is already assessed for this course. */
   function piUsage(course: string, outcome: number): Record<number, string[]> {
     const usage: Record<number, string[]> = {};
     courseOutcomeEntries(course, outcome).forEach(m => {
@@ -194,11 +322,12 @@ export const useScheduleStore = defineStore('schedule', () => {
     return usage;
   }
 
-  // ---------- mapping CRUD ----------
+  // ---------- mapping CRUD (local until save()) ----------
   function validateMapping(i: NewMapping): string | null {
     if (!findExistingCourse(i.course)) return `${i.course} is not in the course list.`;
     if (!soPiMap.some(so => so.id === i.outcome)) return 'Student outcome was not found.';
-    if (!scheduleColumns.includes(i.year)) return 'Choose a valid year column.';
+    if (!allYearColumns.value.includes(i.year)) return 'Choose a valid year column.';
+    if (isLockedYear(i.year)) return `${i.year} has ended and is locked.`;
     if (i.year === TBD) return null;
     if (!SEMESTER_OPTIONS.some(s => s.value === i.semester)) return 'Select a semester for this year.';
     if (!i.piNumbers.length) return 'Select at least one performance indicator.';
@@ -258,15 +387,12 @@ export const useScheduleStore = defineStore('schedule', () => {
     so.pis.forEach((pi, index) => { pi.name = `PI ${so.id}.${index + 1}`; });
   }
 
-  function renumberStudentOutcomes() {
-    soPiMap.forEach((so, index) => {
-      so.id = index + 1;
-      renamePisForOutcome(so);
-    });
-  }
-
   function findPi(outcomeId: number, piNameValue: string): PerformanceIndicatorDetail | null {
     return soPiMap.find(so => so.id === outcomeId)?.pis.find(pi => pi.name === piNameValue) ?? null;
+  }
+
+  function nextIndicatorNumber(so: OutcomeMapping): number {
+    return Math.max(so.maxIndicatorNumber, ...so.pis.map(p => p.indicatorNumber), 0) + 1;
   }
 
   function outcomeDescriptionError(description: string): string | null {
@@ -282,41 +408,52 @@ export const useScheduleStore = defineStore('schedule', () => {
     return null;
   }
 
+  /* Local draft; it is written to the backend when its rubric is saved. */
   function addStudentOutcome(): OutcomeMapping {
-    const nextOutcomeId = soPiMap.length + 1;
-    const so: OutcomeMapping = { id: nextOutcomeId, description: '', pis: [makePi(`PI ${nextOutcomeId}.1`, '')] };
+    const nextOutcomeId = Math.max(0, ...soPiMap.map(so => so.id)) + 1;
+    const so: OutcomeMapping = {
+      id: nextOutcomeId, dbId: null, semesterId: defaultSemesterId.value, evaluation: null, value: null,
+      maxIndicatorNumber: 0, description: '', pis: [makePi(`PI ${nextOutcomeId}.1`, 1, '')],
+    };
     soPiMap.push(so);
     return so;
-  }
-
-  function removeStudentOutcome(outcomeId: number): string | null {
-    if (soPiMap.length <= 1) return 'At least one student outcome is required.';
-    const index = soPiMap.findIndex(so => so.id === outcomeId);
-    if (index === -1) return 'Student outcome was not found.';
-    soPiMap.splice(index, 1);
-    for (let k = mappings.length - 1; k >= 0; k--) {
-      if (mappings[k].outcome === outcomeId) mappings.splice(k, 1);
-      else if (mappings[k].outcome > outcomeId) mappings[k].outcome -= 1;
-    }
-    renumberStudentOutcomes();
-    return null;
   }
 
   function addPerformanceIndicator(outcomeId: number): PerformanceIndicatorDetail | null {
     const so = soPiMap.find(item => item.id === outcomeId);
     if (!so) return null;
-    const pi = makePi(`PI ${so.id}.${so.pis.length + 1}`, '');
+    const pi = makePi(`PI ${so.id}.${so.pis.length + 1}`, nextIndicatorNumber(so), '');
     so.pis.push(pi);
     renamePisForOutcome(so);
     return pi;
   }
 
+  function piPayload(so: OutcomeMapping, indicatorNumber: number, definition: string, rubric: PiRubric): PiPayload {
+    return {
+      description: definition, indicatorNumber, studentOutcomeId: so.dbId as number, programId: programId.value as number,
+      metRubric: rubric.met, belowRubric: rubric.below, exceedsRubric: rubric.exceeds,
+    };
+  }
+
+  function outcomePayload(so: OutcomeMapping, description: string): OutcomePayload {
+    return {
+      number: so.id, description, evaluation: so.evaluation, value: so.value,
+      semesterId: so.semesterId ?? defaultSemesterId.value, programId: programId.value as number, active: true,
+    };
+  }
+
+  /** Removes the PI locally; the backend deactivation (never delete) is queued until save(). */
   function removePerformanceIndicator(outcomeId: number, piNameValue: string): string | null {
     const so = soPiMap.find(item => item.id === outcomeId);
     if (!so) return 'Student outcome was not found.';
     if (so.pis.length <= 1) return 'Each student outcome needs at least one performance indicator.';
     const index = so.pis.findIndex(pi => pi.name === piNameValue);
     if (index === -1) return 'Performance indicator was not found.';
+
+    const pi = so.pis[index];
+    if (pi.dbId != null && so.dbId != null) {
+      pendingDeactivations.value.push({ id: pi.dbId, payload: piPayload(so, pi.indicatorNumber, pi.definition, pi.rubric) });
+    }
     so.pis.splice(index, 1);
     renamePisForOutcome(so);
 
@@ -344,7 +481,6 @@ export const useScheduleStore = defineStore('schedule', () => {
       if (definitionError) return definitionError;
       pi.definition = updates.definition.replace(/\s+/g, ' ').trim();
     }
-
     if (updates.rubric) {
       const rubricError =
         validateDescriptiveText(updates.rubric.below, 'Below expectations', TEXT_LIMITS.rubric)
@@ -358,43 +494,94 @@ export const useScheduleStore = defineStore('schedule', () => {
     return null;
   }
 
+  /*
+   * Rubric modal "save": writes the outcome and PI to the backend immediately, then mirrors it locally.
+   *  - new outcome / new PI  -> POST
+   *  - Update Existing       -> PUT outcome + PUT PI
+   *  - Create as New         -> POST a new PI (the original stays untouched)
+   * Returns an error message, or null on success.
+   */
+  async function persistRubric(args: {
+    outcomeId: number; piName: string; createAsNew: boolean;
+    outcomeDescription: string; definition: string; rubric: PiRubric;
+  }): Promise<string | null> {
+    const so = soPiMap.find(s => s.id === args.outcomeId);
+    const pi = findPi(args.outcomeId, args.piName);
+    if (!so || !pi || programId.value == null) return 'Performance indicator was not found.';
+
+    const asNew = args.createAsNew && pi.dbId != null;
+    const description = asNew ? so.description : args.outcomeDescription;
+
+    try {
+      if (so.dbId == null) {
+        const created = await scheduleApi.createOutcome(outcomePayload(so, description));
+        so.dbId = created.id;
+        so.semesterId = created.semesterId ?? so.semesterId;
+      } else if (!asNew) {
+        await scheduleApi.updateOutcome(so.dbId, outcomePayload(so, description));
+      }
+
+      if (asNew) {
+        const number = nextIndicatorNumber(so);
+        const created = await scheduleApi.createIndicator(piPayload(so, number, args.definition, args.rubric));
+        const newPi = addPerformanceIndicator(so.id)!;
+        newPi.dbId = created.id;
+        newPi.indicatorNumber = number;
+        so.maxIndicatorNumber = number;
+        return updatePiDetails(so.id, newPi.name, { definition: args.definition, rubric: args.rubric });
+      }
+
+      if (pi.dbId == null) {
+        const created = await scheduleApi.createIndicator(piPayload(so, pi.indicatorNumber, args.definition, args.rubric));
+        pi.dbId = created.id;
+        so.maxIndicatorNumber = Math.max(so.maxIndicatorNumber, pi.indicatorNumber);
+      } else {
+        await scheduleApi.updateIndicator(pi.dbId, piPayload(so, pi.indicatorNumber, args.definition, args.rubric));
+      }
+      return updateOutcomeDescription(so.id, description)
+        || updatePiDetails(so.id, pi.name, { definition: args.definition, rubric: args.rubric });
+    } catch (err) {
+      return apiErrorMessage(err, 'Failed to save changes.');
+    }
+  }
+
   // ---------- courses ----------
   function findExistingCourse(courseName: string): string | undefined {
     return allAvailableCourses.value.find(course => courseCodesMatch(course, courseName));
   }
 
-  function registerNewCourse(courseName: string): { ok: true; code: string } | { ok: false; error: string } {
-    const parsed = parseCourseCode(courseName);
+  /* Creates the course on the backend (name + description are required there). */
+  async function createCourse(code: string, name: string, description: string):
+    Promise<{ ok: true; code: string } | { ok: false; error: string }> {
+    const parsed = parseCourseCode(code);
     if (!parsed.ok) return parsed;
     const existing = findExistingCourse(parsed.course.code);
-    if (existing) {
-      return { ok: false, error: `${existing} already exists. Choose it from the list instead of creating a duplicate.` };
+    if (existing) return { ok: false, error: `${existing} already exists. Choose it from the list instead.` };
+    try {
+      const created = await scheduleApi.createCourse({
+        courseCode: parsed.course.code, courseName: name.trim(), courseDescription: description.trim(), isActive: true,
+      });
+      allAvailableCourses.value.push(parsed.course.code);
+      allAvailableCourses.value.sort(compareCourseCodes);
+      courseIds[parsed.course.code] = created.id;
+      return { ok: true, code: parsed.course.code };
+    } catch (err) {
+      return { ok: false, error: apiErrorMessage(err, 'Failed to create the course.') };
     }
-    allAvailableCourses.value.push(parsed.course.code);
-    allAvailableCourses.value.sort(compareCourseCodes);
-    return { ok: true, code: parsed.course.code };
   }
 
-  allAvailableCourses.value.sort(compareCourseCodes);
-
-  // ---------- sample data (replace with backend load) ----------
-  [
-    { course: 'CS 350', outcome: 1, year: '2024-2025', semester: 'FALL', piNumbers: [1] },
-    { course: 'CS 400', outcome: 1, year: '2024-2025', semester: 'SPRING', piNumbers: [1, 2] },
-    { course: 'CS 320', outcome: 2, year: '2024-2025', semester: 'SPRING', piNumbers: [1] },
-    { course: 'CS 320', outcome: 3, year: '2025-2026', semester: 'FALL', piNumbers: [1, 2] },
-    { course: 'CS 340', outcome: 5, year: TBD, semester: TBD, piNumbers: [] },
-  ].forEach(seed => addMapping(seed as NewMapping));
-
   return {
-    academicYears, scheduleColumns, outcomes, highlightQuery, soPiMap,
+    programId, loading, saving, loadError, dirty,
+    academicYears, scheduleColumns, allYearColumns, windowStart, earliestYear, latestYear, windowLabel,
+    canShiftBack, canShiftForward, outsideWindowCount, shiftWindow, jumpToCurrent, jumpToEarliest, isLockedYear,
+    outcomes, highlightQuery, soPiMap,
     allAvailableCourses, courses, mappedCourses, mappings, backendRows,
+    load, save,
     piCountForOutcome, piName, formatSlot, describeMapping,
     coursesInCell, courseOutcomeEntries, courseOutcomePis, courseSummary, piUsage,
     addMapping, updateMapping, removeMapping,
     outcomeDescriptionError, updateOutcomeDescription,
-    addStudentOutcome, removeStudentOutcome,
-    addPerformanceIndicator, removePerformanceIndicator, findPi, updatePiDetails,
-    findExistingCourse, registerNewCourse,
+    addStudentOutcome, addPerformanceIndicator, removePerformanceIndicator, findPi, updatePiDetails,
+    persistRubric, findExistingCourse, createCourse,
   };
 });

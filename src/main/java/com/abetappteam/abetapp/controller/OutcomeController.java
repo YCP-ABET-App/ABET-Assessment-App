@@ -1,17 +1,21 @@
 package com.abetappteam.abetapp.controller;
 
+import com.abetappteam.abetapp.dto.OutcomeWithIndicatorsDTO;
+import com.abetappteam.abetapp.entity.PerformanceIndicator;
 import com.abetappteam.abetapp.service.OutcomeService;
 import com.abetappteam.abetapp.dto.ApiResponse;
 import com.abetappteam.abetapp.dto.OutcomeDTO;
 import com.abetappteam.abetapp.dto.PagedResponse;
 import com.abetappteam.abetapp.entity.Outcome;
 
+import com.abetappteam.abetapp.service.PerformanceIndicatorService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Comparator;
 import java.util.List;
 
 import jakarta.validation.Valid;
@@ -89,5 +93,25 @@ public class OutcomeController extends BaseController{
         logger.info("Fetching all outcomes from semester: {}, with number: {}", semesterId, number);
         List<Outcome> outcomes = service.findOutcomesBySemesterAndNumber(semesterId, number);
         return success(outcomes, "Outcomes found");
-    } 
+    }
+
+    @Autowired
+    private PerformanceIndicatorService performanceIndicatorService;
+
+    @GetMapping("/program/{programId}/with-indicators")
+    public ResponseEntity<ApiResponse<List<OutcomeWithIndicatorsDTO>>> getProgramOutcomesWithIndicators(
+            @PathVariable Long programId) {
+        List<OutcomeWithIndicatorsDTO> result = service.findActiveOutcomesByProgram(programId).stream()
+                .map(o -> {
+                    List<PerformanceIndicator> all = performanceIndicatorService.getIndicatorsByStudentOutcome(o.getId());
+                    List<PerformanceIndicator> active = all.stream()
+                            .filter(pi -> Boolean.TRUE.equals(pi.getIsActive()))
+                            .sorted(Comparator.comparing(PerformanceIndicator::getIndicatorNumber))
+                            .toList();
+                    int max = all.stream().mapToInt(PerformanceIndicator::getIndicatorNumber).max().orElse(0);
+                    return new OutcomeWithIndicatorsDTO(o, active, max);
+                })
+                .toList();
+        return success(result, "Outcomes retrieved successfully");
+    }
 }

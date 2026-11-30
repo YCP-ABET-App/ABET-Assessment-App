@@ -1,23 +1,22 @@
 // src/composables/useScheduleModals.ts
 // Shared module-level state so every consumer sees the same modal open/close values.
 import { ref, reactive, computed } from 'vue';
-import type { TargetCell, SelectedPI, OutcomeMapping, PerformanceIndicatorDetail, SemesterSlot } from '@/types/schedule';
+import type { TargetCell, SelectedPI, OutcomeMapping, PerformanceIndicatorDetail, SemesterSlot, ScheduleMapping } from '@/types/schedule';
 import { TBD } from '@/types/schedule';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import {
-  parseCourseCode, parseCourseParts, TEXT_LIMITS, validateDescriptiveText,
+  parseCourseCode, TEXT_LIMITS, validateDescriptiveText,
 } from '@/utils/scheduleValidation';
 
 // ---- Add-course flow ----
 const activeTargetCell = ref<TargetCell | null>(null);
 const addStep = ref<'course' | 'details'>('course');
 const searchQuery = ref('');
-const isCreatingCourse = ref(false);
-const newCoursePrefix = ref('');
-const newCourseNumber = ref('');
 const courseFormError = ref('');
-const chosenCourse = ref<{ code: string; isNew: boolean } | null>(null);
-const chosenSemester = ref<SemesterSlot>('FALL');
+const chosenCourse = ref<{ code: string } | null>(null);
+const showNewCourseModal = ref(false);   // the shared NewCourseModal popup
+const savingCourse = ref(false);
+const chosenSemester = ref<SemesterSlot | 'BOTH'>('FALL');   // 'BOTH' is UI-only, expanded on confirm
 const chosenPis = ref<number[]>([]);
 
 // ---- Course detail (click a chip) ----
@@ -25,12 +24,14 @@ const detailTarget = ref<{ course: string; outcome: number } | null>(null);
 const drafts = reactive<Record<string, { year: string; semester: SemesterSlot; pis: number[] }>>({});
 const rowErrors = reactive<Record<string, string>>({});
 
-// ---- Rubric / PI delete (unchanged) ----
+// ---- Rubric / PI delete ----
 const selectedPI = ref<SelectedPI | null>(null);
 const rubricForm = reactive({ below: '', met: '', exceeds: '' });
 const piDefinitionForm = ref('');
 const outcomeDescriptionForm = ref('');
 const showRubricErrors = ref(false);
+const rubricSaveError = ref('');
+const savingRubric = ref(false);
 const saveStep = ref<'edit' | 'choose' | 'warn'>('edit');
 const pendingCreateAsNew = ref(false);
 
@@ -47,7 +48,7 @@ const DELETE_PI_STEPS = [
   },
   {
     title: 'Final confirmation',
-    body: 'This cannot be undone. Permanently delete this performance indicator?',
+    body: 'The PI is retired (kept as history, not erased) when you press Save Schedule. Remove it from this outcome?',
   },
 ] as const;
 
@@ -56,7 +57,6 @@ export function useScheduleModals() {
 
   const isTbdTarget = computed(() => activeTargetCell.value?.year === TBD);
 
-  // PIs belonging ONLY to the target outcome
   const outcomePis = computed(() => {
     const so = store.soPiMap.find(item => item.id === activeTargetCell.value?.outcome);
     return (so?.pis ?? []).map((pi, i) => ({ number: i + 1, name: pi.name, definition: pi.definition }));
@@ -75,20 +75,13 @@ export function useScheduleModals() {
   const exactCourseMatch = computed(() => store.findExistingCourse(searchQuery.value) ?? null);
   const canCreateFromQuery = computed(() => !!searchQuery.value.trim() && !exactCourseMatch.value);
 
-  const composedNewCourse = computed(() => {
-    const parsed = parseCourseParts(newCoursePrefix.value, newCourseNumber.value);
-    return parsed.ok ? parsed.course.code : '';
-  });
-  const composedCourseExists = computed(() =>
-    composedNewCourse.value ? store.findExistingCourse(composedNewCourse.value) ?? null : null);
 
-  /** What the chosen course already has for the target outcome. */
-  const chosenExistingEntries = computed(() =>
-    chosenCourse.value && activeTargetCell.value && !chosenCourse.value.isNew
+  const chosenExistingEntries = computed<ScheduleMapping[]>(() =>
+    chosenCourse.value && activeTargetCell.value
       ? store.courseOutcomeEntries(chosenCourse.value.code, activeTargetCell.value.outcome)
       : []);
-  const chosenPiUsage = computed(() =>
-    chosenCourse.value && activeTargetCell.value && !chosenCourse.value.isNew
+  const chosenPiUsage = computed<Record<number, string[]>>(() =>
+    chosenCourse.value && activeTargetCell.value
       ? store.piUsage(chosenCourse.value.code, activeTargetCell.value.outcome)
       : {});
 
@@ -99,11 +92,9 @@ export function useScheduleModals() {
   // ---------- add-course flow ----------
   function resetAddState() {
     searchQuery.value = '';
-    isCreatingCourse.value = false;
-    newCoursePrefix.value = '';
-    newCourseNumber.value = '';
     courseFormError.value = '';
     chosenCourse.value = null;
+    showNewCourseModal.value = false;
     chosenPis.value = [];
     addStep.value = 'course';
   }
@@ -119,56 +110,42 @@ export function useScheduleModals() {
     resetAddState();
   }
 
-  function chooseCourse(code: string, isNew: boolean) {
-    chosenCourse.value = { code, isNew };
+  function chooseExistingCourse(code: string) {
+    chosenCourse.value = { code };
     chosenPis.value = [];
     courseFormError.value = '';
     addStep.value = 'details';
   }
 
-  function chooseExistingCourse(code: string) {
-    chooseCourse(code, false);
-  }
-
-  function applyParsedCourse(raw: string) {
-    const parsed = parseCourseCode(raw);
-    if (!parsed.ok) {
-      courseFormError.value = parsed.error;
-      return;
-    }
-    const existing = store.findExistingCourse(parsed.course.code);
-    chooseCourse(existing ?? parsed.course.code, !existing);
-  }
-
-  function beginCreateCourse() {
-    isCreatingCourse.value = true;
+  function openNewCourseModal() {
     courseFormError.value = '';
-    const parsed = parseCourseCode(searchQuery.value);
-    if (parsed.ok) {
-      newCoursePrefix.value = parsed.course.prefix;
-      newCourseNumber.value = parsed.course.number;
-    } else {
-      const bits = searchQuery.value.trim().split(/\s+|-/);
-      newCoursePrefix.value = bits[0]?.replace(/[^A-Za-z]/g, '') ?? '';
-      newCourseNumber.value = bits.slice(1).join('') || searchQuery.value.replace(/[^0-9A-Za-z]/g, '').replace(/^[A-Za-z]+/, '');
-    }
+    showNewCourseModal.value = true;
   }
 
-  function createAndAddNewCourse() {
-    const parsed = parseCourseParts(newCoursePrefix.value, newCourseNumber.value);
-    if (!parsed.ok) {
-      courseFormError.value = parsed.error;
-      return;
-    }
-    if (store.findExistingCourse(parsed.course.code)) {
-      courseFormError.value = `${parsed.course.code} already exists. Choose it from the list instead of creating a duplicate.`;
-      return;
-    }
-    chooseCourse(parsed.course.code, true);
+  function closeNewCourseModal() {
+    showNewCourseModal.value = false;
   }
 
-  function addTypedAsNewCourse() {
-    applyParsedCourse(searchQuery.value);
+  /** NewCourseModal emits {courseCode, courseName, courseDescription}: create it, then go on to semester/PI selection. */
+  async function handleNewCourseSubmitted(data: { courseCode: string; courseName: string; courseDescription: string }) {
+    showNewCourseModal.value = false;
+    const existing = store.findExistingCourse(data.courseCode);
+    if (existing) {                       // already in the catalog: just use it
+      chooseExistingCourse(existing);
+      return;
+    }
+    if (!data.courseDescription?.trim()) {
+      courseFormError.value = 'A new course needs a description.';
+      return;
+    }
+    savingCourse.value = true;
+    const created = await store.createCourse(data.courseCode, data.courseName, data.courseDescription);
+    savingCourse.value = false;
+    if (!created.ok) {
+      courseFormError.value = created.error;
+      return;
+    }
+    chooseExistingCourse(created.code);
   }
 
   function backToCourseStep() {
@@ -182,29 +159,31 @@ export function useScheduleModals() {
       : [...chosenPis.value, n].sort((a, b) => a - b);
   }
 
-  function confirmAddMapping() {
+  async function confirmAddMapping() {
     const target = activeTargetCell.value;
     const chosen = chosenCourse.value;
-    if (!target || !chosen) return;
+    if (!target || !chosen || savingCourse.value) return;
 
-    if (chosen.isNew) {
-      const created = store.registerNewCourse(chosen.code);
-      if (!created.ok) {
-        courseFormError.value = created.error;
-        return;
-      }
-      chosenCourse.value = { code: created.code, isNew: false };
+    // "Both" becomes two separate entries (Fall + Spring of the same academic year).
+    const choice = chosenSemester.value;
+    const semesters: SemesterSlot[] =
+      target.year === TBD ? [TBD] : choice === 'BOTH' ? ['FALL', 'SPRING'] : [choice];
+
+    const errors: string[] = [];
+    let added = 0;
+    for (const semester of semesters) {
+      const error = store.addMapping({
+        course: chosenCourse.value!.code,
+        outcome: target.outcome,
+        year: target.year,
+        semester,
+        piNumbers: target.year === TBD ? [] : chosenPis.value,
+      });
+      if (error) errors.push(error);
+      else added++;
     }
-
-    const error = store.addMapping({
-      course: chosenCourse.value!.code,
-      outcome: target.outcome,
-      year: target.year,
-      semester: target.year === TBD ? TBD : chosenSemester.value,
-      piNumbers: target.year === TBD ? [] : chosenPis.value,
-    });
-    if (error) {
-      courseFormError.value = error;
+    if (!added) {
+      courseFormError.value = errors[0] ?? 'Nothing was added.';
       return;
     }
     closeCourseSearch();
@@ -271,7 +250,7 @@ export function useScheduleModals() {
     else syncDrafts();
   }
 
-  // ---------- rubric flow (unchanged) ----------
+  // ---------- rubric flow ----------
   const rubricErrors = computed(() => ({
     outcome: store.outcomeDescriptionError(outcomeDescriptionForm.value),
     definition: validateDescriptiveText(piDefinitionForm.value, 'PI definition', TEXT_LIMITS.piDefinition),
@@ -289,6 +268,7 @@ export function useScheduleModals() {
     rubricForm.met = pi.rubric.met;
     rubricForm.exceeds = pi.rubric.exceeds;
     showRubricErrors.value = false;
+    rubricSaveError.value = '';
     saveStep.value = 'edit';
     pendingCreateAsNew.value = false;
   }
@@ -301,6 +281,7 @@ export function useScheduleModals() {
     rubricForm.met = '';
     rubricForm.exceeds = '';
     showRubricErrors.value = false;
+    rubricSaveError.value = '';
     saveStep.value = 'edit';
     pendingCreateAsNew.value = false;
   }
@@ -324,35 +305,21 @@ export function useScheduleModals() {
     else if (saveStep.value === 'choose') saveStep.value = 'edit';
   }
 
-  function applyPiUpdates(piName: string) {
-    if (!selectedPI.value) return 'Performance indicator was not found.';
-    return store.updatePiDetails(selectedPI.value.outcomeId, piName, {
+  async function saveRubric() {
+    if (!selectedPI.value || savingRubric.value) return;
+    savingRubric.value = true;
+    rubricSaveError.value = '';
+    const error = await store.persistRubric({
+      outcomeId: selectedPI.value.outcomeId,
+      piName: selectedPI.value.piName,
+      createAsNew: pendingCreateAsNew.value,
+      outcomeDescription: outcomeDescriptionForm.value,
       definition: piDefinitionForm.value,
       rubric: { below: rubricForm.below, met: rubricForm.met, exceeds: rubricForm.exceeds },
     });
-  }
-
-  function saveRubric() {
-    if (!selectedPI.value) return;
-
-    if (pendingCreateAsNew.value) {
-      const created = store.addPerformanceIndicator(selectedPI.value.outcomeId);
-      if (!created) {
-        showRubricErrors.value = true;
-        return;
-      }
-      if (applyPiUpdates(created.name)) {
-        showRubricErrors.value = true;
-        return;
-      }
-      closeRubricModal();
-      return;
-    }
-
-    const outcomeError = store.updateOutcomeDescription(selectedPI.value.outcomeId, outcomeDescriptionForm.value);
-    const piError = applyPiUpdates(selectedPI.value.piName);
-    if (outcomeError || piError) {
-      showRubricErrors.value = true;
+    savingRubric.value = false;
+    if (error) {
+      rubricSaveError.value = error;
       saveStep.value = 'edit';
       return;
     }
@@ -390,18 +357,18 @@ export function useScheduleModals() {
 
   return {
     // add flow
-    activeTargetCell, addStep, searchQuery, isCreatingCourse, newCoursePrefix, newCourseNumber,
-    composedNewCourse, composedCourseExists, courseFormError, filteredCourses, exactCourseMatch,
-    canCreateFromQuery, isTbdTarget, outcomePis, chosenCourse, chosenSemester, chosenPis,
-    chosenExistingEntries, chosenPiUsage, courseNoteForTarget,
-    openCourseSearch, closeCourseSearch, chooseExistingCourse, beginCreateCourse,
-    createAndAddNewCourse, addTypedAsNewCourse, backToCourseStep, togglePi, confirmAddMapping,
+    activeTargetCell, addStep, searchQuery, courseFormError, filteredCourses, exactCourseMatch,
+    canCreateFromQuery, isTbdTarget, outcomePis, chosenCourse, showNewCourseModal, savingCourse,
+    chosenSemester, chosenPis, chosenExistingEntries, chosenPiUsage, courseNoteForTarget,
+    openCourseSearch, closeCourseSearch, chooseExistingCourse, openNewCourseModal, closeNewCourseModal,
+    handleNewCourseSubmitted, backToCourseStep, togglePi, confirmAddMapping,
     // detail
     detailTarget, detailRows, detailOutcomePis, drafts, rowErrors,
     openCourseDetail, closeCourseDetail, setDraftYear, toggleDraftPi, saveDetailRow, removeDetailRow,
     // rubric / delete
     selectedPI, rubricForm, piDefinitionForm, outcomeDescriptionForm, rubricErrors, rubricIsValid,
-    showRubricErrors, saveStep, pendingCreateAsNew, pendingDelete, deleteStep, DELETE_PI_STEPS, TEXT_LIMITS,
+    showRubricErrors, rubricSaveError, savingRubric, saveStep, pendingCreateAsNew, pendingDelete,
+    deleteStep, DELETE_PI_STEPS, TEXT_LIMITS,
     openRubricModal, closeRubricModal, beginSaveReview, chooseSaveMethod, backFromSaveFlow, saveRubric,
     beginDeletePi, closeDeletePi, backDeletePi, continueDeletePi,
   };

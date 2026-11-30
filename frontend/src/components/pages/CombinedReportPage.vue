@@ -12,8 +12,6 @@ import {
   type SummaryReportData
 } from '@/composables/use-summary-report-data';
 
-import { useMultiYearReportData } from '@/composables/use-multi-year-report-data';
-
 const route = useRoute();
 
 const programId = computed(() => Number(route.params.program_id));
@@ -96,18 +94,6 @@ const singleReport = useSummaryReportData({
   programId,
   semesterId: selectedSemesterId
 });
-
-// --------------------------------------------------
-// Multi-year report composable
-// --------------------------------------------------
-
-const multiYearProps = computed(() => ({
-  programId: programId.value,
-  startDate: selectedStartSemester.value?.startDate ?? '',
-  endDate: selectedEndSemester.value?.endDate ?? ''
-}));
-
-const multiYearReport = useMultiYearReportData(multiYearProps);
 
 // --------------------------------------------------
 // Load semesters
@@ -273,8 +259,28 @@ function validateRange(): boolean {
   return true;
 }
 
+function semesterIdsInSelectedRange(): number[] {
+  if (!selectedStartSemester.value || !selectedEndSemester.value) return [];
+
+  const startTime = new Date(selectedStartSemester.value.startDate).getTime();
+  const endTime = new Date(selectedEndSemester.value.startDate).getTime();
+
+  return semesters.value
+    .filter((semester) => {
+      const time = new Date(semester.startDate).getTime();
+      return time >= startTime && time <= endTime;
+    })
+    .map((semester) => semester.id);
+}
+
 async function loadMultiYearReport() {
   if (!validateRange()) return;
+
+  const rangeIds = semesterIdsInSelectedRange();
+  if (rangeIds.length === 0) {
+    reportError.value = 'No semesters were found in the selected range.';
+    return;
+  }
 
   const currentRequest = ++requestVersion;
 
@@ -283,9 +289,7 @@ async function loadMultiYearReport() {
   reportDataInternal.value = null;
 
   try {
-    console.log('Multi-year report parameters:', multiYearProps.value);
-
-    await multiYearReport.loadReportData();
+    await singleReport.loadReportData(rangeIds);
 
     if (
       currentRequest !== requestVersion ||
@@ -294,18 +298,18 @@ async function loadMultiYearReport() {
       return;
     }
 
-    if (multiYearReport.error.value) {
-      reportError.value = multiYearReport.error.value;
+    if (singleReport.error.value) {
+      reportError.value = singleReport.error.value;
       return;
     }
 
-    if (!multiYearReport.reportData.value) {
+    if (!singleReport.reportData.value) {
       reportError.value = 'No report data was returned.';
       return;
     }
 
     reportDataInternal.value = JSON.parse(
-      JSON.stringify(multiYearReport.reportData.value)
+      JSON.stringify(singleReport.reportData.value)
     );
 
   } catch (error: any) {
@@ -405,17 +409,9 @@ async function saveReport() {
           if (!m.measureId) continue;
 
           await api.put(`/measure/${m.measureId}`, {
-            id: m.measureId,
-            courseIndicatorId: m.courseIndicatorId,
+            scheduleEntryId: m.scheduleEntryId,
             description: m.description,
-            observation: m.observation ?? m.note ?? '',
-            recAction:
-              m.recAction ?? m.recommendedAction ?? '',
-            met: m.met ?? m.studentsMet ?? 0,
-            exceeded: m.exceeded ?? m.studentsExceeded ?? 0,
-            below: m.below ?? m.studentsBelow ?? 0,
-            metPercentage: m.metPercentage ?? 0,
-            status: 'Complete',
+            recAction: m.recommendedAction ?? '',
             active: true
           });
         }
@@ -658,6 +654,10 @@ onMounted(() => {
 <style scoped>
 .summary-report-page {
   width: 100%;
+  max-width: 1200px;
+  margin: 2rem auto;
+  padding: 0 2rem 4rem;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
