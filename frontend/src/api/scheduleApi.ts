@@ -55,6 +55,9 @@ export const scheduleApi = {
     api.put(`/schedule-entry/program/${programId}/schedule`, { entries, confirmCurrent })
       .then(r => r.data.data as ScheduleSaveResult),
 
+  getSemesters: () =>
+    api.get('/semesters').then(r => (r.data.data ?? []) as any[]),
+
   getCourses: () =>
     api.get('/courses/searchCourse', { params: { isActive: true } }).then(r => (r.data.data ?? []) as any[]),
 

@@ -22,7 +22,7 @@ const {
             <label>
               <span class="lbl">Year</span>
               <select :value="drafts[row.id].year" @change="setDraftYear(row.id, ($event.target as HTMLSelectElement).value)">
-                <option v-for="col in store.scheduleColumns" :key="col" :value="col">
+                <option v-for="col in store.allYearColumns" :key="col" :value="col">
                   {{ col === TBD ? 'TBD (not scheduled yet)' : col }}
                 </option>
               </select>
@@ -47,9 +47,11 @@ const {
 
           <p v-if="rowErrors[row.id]" class="field-error">{{ rowErrors[row.id] }}</p>
 
+          <p v-if="store.isLockedYear(row.year)" class="tbd-note">This year has ended and is locked.</p>
+
           <div class="row-actions">
-            <button class="btn-danger btn-small" @click="removeDetailRow(row.id)">Remove</button>
-            <button class="btn-save btn-small" @click="saveDetailRow(row.id)">Save</button>
+            <button class="btn-danger btn-small" :disabled="store.isLockedYear(row.year)" @click="removeDetailRow(row.id)">Remove</button>
+            <button class="btn-save btn-small" :disabled="store.isLockedYear(row.year)" @click="saveDetailRow(row.id)">Save</button>
           </div>
         </template>
       </div>
@@ -82,4 +84,5 @@ select { padding: .45rem; background: #1c1c1c; color: #fff; border: 1px solid #4
 .btn-cancel, .btn-save, .btn-danger { border: none; border-radius: 4px; cursor: pointer; font-weight: 600; color: #fff; padding: .5rem 1.25rem; }
 .btn-cancel { background: #4b5563; } .btn-save { background: #22c55e; } .btn-danger { background: #dc2626; }
 .btn-small { padding: .35rem .8rem; font-size: .8rem; }
+.btn-small:disabled { opacity: .4; cursor: not-allowed; }
 </style>

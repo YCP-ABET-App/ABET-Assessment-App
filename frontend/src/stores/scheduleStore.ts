@@ -27,12 +27,18 @@ const SEMESTER_LABEL: Record<SemesterSlot, string> = {
   FALL: 'Fall', SPRING: 'Spring', TBD: 'TBD',
 };
 
-/** 6 academic years starting with the current one (academic year starts in July). */
-function buildAcademicYears(): string[] {
+const WINDOW_SIZE = 6;          // years shown at once
+const MAX_FUTURE_YEARS = 10;    // how far past the current academic year you can scroll
+/* Past years are read-only in the UI. Keep in sync with assertEditable() in ScheduleEntryService. */
+const LOCK_PAST_YEARS = true;
+
+/* Academic years start in July. */
+function currentAcademicStartYear(): number {
   const now = new Date();
-  const start = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
-  return Array.from({ length: 6 }, (_, i) => `${start + i}-${start + i + 1}`);
+  return now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
 }
+const yearLabel = (start: number) => `${start}-${start + 1}`;
+const startOf = (label: string) => parseInt(label.split('-')[0], 10);
 
 export const useScheduleStore = defineStore('schedule', () => {
   // ---------- state ----------
@@ -42,8 +48,6 @@ export const useScheduleStore = defineStore('schedule', () => {
   const saving = ref(false);
   const loadError = ref('');
 
-  const academicYears = ref<string[]>(buildAcademicYears());
-  const scheduleColumns = computed(() => [...academicYears.value, TBD]);
   const highlightQuery = ref('');
 
   const soPiMap = reactive<OutcomeMapping[]>([]);
@@ -51,11 +55,50 @@ export const useScheduleStore = defineStore('schedule', () => {
   const courseIds = reactive<Record<string, number>>({});
   const mappings = reactive<ScheduleMapping[]>([]);
 
-  /** Saved rows we cannot show (outside the 6-year window, unknown course, ...). Re-sent verbatim so a save never drops them. */
+  /* Saved rows we cannot show (outside the 6-year window, unknown course, ...). Re-sent verbatim so a save never drops them. */
   const passthroughRows = ref<ScheduleRow[]>([]);
   const pendingDeactivations = ref<{ id: number; payload: PiPayload }[]>([]);
   const savedSnapshot = ref('');
   let nextId = 1;
+
+  // ---------- 6-year window ----------
+  const windowStart = ref<number>(currentAcademicStartYear());
+  const earliestYear = ref<number>(currentAcademicStartYear());   // set from semesters/entries on load
+  let windowInitialized = false;
+
+  const maxDataYear = computed(() =>
+    Math.max(0, ...mappings.filter(m => m.year !== TBD).map(m => startOf(m.year))));
+  const latestYear = computed(() => Math.max(currentAcademicStartYear() + MAX_FUTURE_YEARS, maxDataYear.value));
+
+  /** The 6 visible year columns. */
+  const academicYears = computed(() =>
+    Array.from({ length: WINDOW_SIZE }, (_, i) => yearLabel(windowStart.value + i)));
+  /** Visible columns + the TBD column (always last). */
+  const scheduleColumns = computed(() => [...academicYears.value, TBD]);
+  /** Every selectable year (earliest .. latest) + TBD, for pickers outside the grid. */
+  const allYearColumns = computed(() => [
+    ...Array.from({ length: latestYear.value - earliestYear.value + 1 }, (_, i) => yearLabel(earliestYear.value + i)),
+    TBD,
+  ]);
+  const windowLabel = computed(() => `${academicYears.value[0]} to ${academicYears.value[WINDOW_SIZE - 1]}`);
+  const canShiftBack = computed(() => windowStart.value > earliestYear.value);
+  const canShiftForward = computed(() => windowStart.value + WINDOW_SIZE - 1 < latestYear.value);
+  const outsideWindowCount = computed(() =>
+    mappings.filter(m => m.year !== TBD && !academicYears.value.includes(m.year)).length);
+
+  function clampWindow(start: number): number {
+    const max = Math.max(earliestYear.value, latestYear.value - WINDOW_SIZE + 1);
+    return Math.min(Math.max(start, earliestYear.value), max);
+  }
+  function shiftWindow(delta: number) { windowStart.value = clampWindow(windowStart.value + delta); }
+  function jumpToCurrent() { windowStart.value = clampWindow(currentAcademicStartYear()); }
+  function jumpToEarliest() { windowStart.value = clampWindow(earliestYear.value); }
+
+  /* Advisory only: the backend is the authority (it checks each semester's real dates). */
+  function isLockedYear(year: string): boolean {
+    if (!LOCK_PAST_YEARS || year === TBD) return false;
+    return new Date() > new Date(startOf(year) + 1, 4, 8, 23, 59);   // spring ends ~May 8
+  }
 
   const outcomes = computed(() => soPiMap.map(so => so.id));
   const courses = computed(() => [...allAvailableCourses.value].sort(compareCourseCodes));
@@ -95,7 +138,7 @@ export const useScheduleStore = defineStore('schedule', () => {
 
   const dirty = computed(() => snapshotOf(buildRows().rows) !== savedSnapshot.value);
 
-  /** Unit of "what would be sent" for tooling / debugging. */
+  /* Unit of "what would be sent" for tooling / debugging. */
   const backendRows = computed<BackendScheduleRow[]>(() =>
     mappings.flatMap((m): BackendScheduleRow[] =>
       m.year === TBD
@@ -113,10 +156,11 @@ export const useScheduleStore = defineStore('schedule', () => {
     loading.value = true;
     loadError.value = '';
     try {
-      const [courseList, outcomeList, rows] = await Promise.all([
+      const [courseList, outcomeList, rows, semesterList] = await Promise.all([
         scheduleApi.getCourses(),
         scheduleApi.getOutcomesWithIndicators(pid),
         scheduleApi.loadSchedule(pid),
+        scheduleApi.getSemesters().catch(() => [] as any[]),   // only used to find the earliest year
       ]);
 
       // courses
@@ -149,9 +193,19 @@ export const useScheduleStore = defineStore('schedule', () => {
         }));
       soPiMap.splice(0, soPiMap.length, ...built);
 
-      // schedule rows -> grid mappings
-      const years = buildAcademicYears();
-      academicYears.value = years;
+      // earliest year that has any semester or entry (bounds the window's back button)
+      const dataYears: number[] = [currentAcademicStartYear()];
+      semesterList
+        .filter((s: any) => s.programId === pid && s.type !== 'TBD' && s.academicYear != null)
+        .forEach((s: any) => dataYears.push(s.academicYear));
+      rows.forEach(r => { if (r.academicYear != null) dataYears.push(r.academicYear); });
+      earliestYear.value = Math.min(...dataYears);
+      if (!windowInitialized) {
+        windowStart.value = currentAcademicStartYear();
+        windowInitialized = true;
+      }
+
+      // schedule rows -> grid mappings (every year is kept; the window only decides what is drawn)
       const outcomeByDbId = new Map<number, number>(soPiMap.filter(s => s.dbId != null).map(s => [s.dbId as number, s.id]));
       const piByDbId = new Map<number, { outcome: number; n: number }>();
       soPiMap.forEach(so => so.pis.forEach((pi, i) => { if (pi.dbId != null) piByDbId.set(pi.dbId, { outcome: so.id, n: i + 1 }); }));
@@ -174,9 +228,9 @@ export const useScheduleStore = defineStore('schedule', () => {
         } else {
           const hit = row.indicatorId != null ? piByDbId.get(row.indicatorId) : undefined;
           const year = `${row.academicYear}-${(row.academicYear ?? 0) + 1}`;
-          // Legacy Summer/Winter rows (or anything else) are kept untouched via passthrough.
+          // Legacy Summer/Winter rows (or unknown PIs) are kept untouched via passthrough.
           const st = row.semesterType as string;
-          if (!hit || !years.includes(year) || (st !== 'FALL' && st !== 'SPRING')) { pass.push(row); continue; }
+          if (!hit || (st !== 'FALL' && st !== 'SPRING')) { pass.push(row); continue; }
           pushRaw(code, hit.outcome, year, st, [hit.n]);
         }
       }
@@ -191,7 +245,7 @@ export const useScheduleStore = defineStore('schedule', () => {
   }
 
   // ---------- save ----------
-  /** Throws Error(message) on failure. A message containing "in progress" means the caller should confirm and retry. */
+  /* Throws Error(message) on failure. A message containing "in progress" means the caller should confirm and retry. */
   async function save(confirmCurrent = false) {
     if (programId.value == null) throw new Error('No program selected.');
     const { rows, errors } = buildRows();
@@ -272,7 +326,8 @@ export const useScheduleStore = defineStore('schedule', () => {
   function validateMapping(i: NewMapping): string | null {
     if (!findExistingCourse(i.course)) return `${i.course} is not in the course list.`;
     if (!soPiMap.some(so => so.id === i.outcome)) return 'Student outcome was not found.';
-    if (!scheduleColumns.value.includes(i.year)) return 'Choose a valid year column.';
+    if (!allYearColumns.value.includes(i.year)) return 'Choose a valid year column.';
+    if (isLockedYear(i.year)) return `${i.year} has ended and is locked.`;
     if (i.year === TBD) return null;
     if (!SEMESTER_OPTIONS.some(s => s.value === i.semester)) return 'Select a semester for this year.';
     if (!i.piNumbers.length) return 'Select at least one performance indicator.';
@@ -353,7 +408,7 @@ export const useScheduleStore = defineStore('schedule', () => {
     return null;
   }
 
-  /** Local draft; it is written to the backend when its rubric is saved. */
+  /* Local draft; it is written to the backend when its rubric is saved. */
   function addStudentOutcome(): OutcomeMapping {
     const nextOutcomeId = Math.max(0, ...soPiMap.map(so => so.id)) + 1;
     const so: OutcomeMapping = {
@@ -439,7 +494,7 @@ export const useScheduleStore = defineStore('schedule', () => {
     return null;
   }
 
-  /**
+  /*
    * Rubric modal "save": writes the outcome and PI to the backend immediately, then mirrors it locally.
    *  - new outcome / new PI  -> POST
    *  - Update Existing       -> PUT outcome + PUT PI
@@ -495,7 +550,7 @@ export const useScheduleStore = defineStore('schedule', () => {
     return allAvailableCourses.value.find(course => courseCodesMatch(course, courseName));
   }
 
-  /** Creates the course on the backend (name + description are required there). */
+  /* Creates the course on the backend (name + description are required there). */
   async function createCourse(code: string, name: string, description: string):
     Promise<{ ok: true; code: string } | { ok: false; error: string }> {
     const parsed = parseCourseCode(code);
@@ -517,7 +572,9 @@ export const useScheduleStore = defineStore('schedule', () => {
 
   return {
     programId, loading, saving, loadError, dirty,
-    academicYears, scheduleColumns, outcomes, highlightQuery, soPiMap,
+    academicYears, scheduleColumns, allYearColumns, windowStart, earliestYear, latestYear, windowLabel,
+    canShiftBack, canShiftForward, outsideWindowCount, shiftWindow, jumpToCurrent, jumpToEarliest, isLockedYear,
+    outcomes, highlightQuery, soPiMap,
     allAvailableCourses, courses, mappedCourses, mappings, backendRows,
     load, save,
     piCountForOutcome, piName, formatSlot, describeMapping,
