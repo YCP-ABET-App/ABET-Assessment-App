@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import { useUserStore } from '@/stores/user-store';
 import { useToast } from '@/composables/use-toast';
@@ -12,12 +12,22 @@ import CourseDetailModal from '@/components/ui/CourseDetailModal.vue';
 import RubricModal from '@/components/ui/RubricModal.vue';
 
 const route = useRoute();
+const router = useRouter();
 const store = useScheduleStore();
 const userStore = useUserStore();
 const toast = useToast();
 
 const programId = computed(() => Number(route.params.programId));
 const saveError = ref('');
+
+function openCourseCatalog() {
+  router.push('/course-catalog');
+}
+
+// Warn before leaving (course catalog, navbar, back button) with unsaved schedule edits.
+onBeforeRouteLeave(() => {
+  if (store.dirty && !window.confirm('You have unsaved schedule changes. Leave without saving?')) return false;
+});
 const showCurrentConfirm = ref(false);
 
 function reload() {
@@ -49,6 +59,7 @@ async function save(confirmCurrent = false) {
       <h1>Schedule Entry</h1>
       <div class="save-bar">
         <span v-if="store.dirty" class="dirty">Unsaved changes</span>
+        <button class="btn-cancel" @click="openCourseCatalog">Course Catalog</button>
         <button class="btn-save" :disabled="!store.dirty || store.saving || store.loading" @click="save()">
           {{ store.saving ? 'Saving...' : 'Save Schedule' }}
         </button>

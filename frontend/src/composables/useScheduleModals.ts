@@ -5,20 +5,16 @@ import type { TargetCell, SelectedPI, OutcomeMapping, PerformanceIndicatorDetail
 import { TBD } from '@/types/schedule';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import {
-  parseCourseCode, parseCourseParts, TEXT_LIMITS, validateDescriptiveText,
+  parseCourseCode, TEXT_LIMITS, validateDescriptiveText,
 } from '@/utils/scheduleValidation';
 
 // ---- Add-course flow ----
 const activeTargetCell = ref<TargetCell | null>(null);
 const addStep = ref<'course' | 'details'>('course');
 const searchQuery = ref('');
-const isCreatingCourse = ref(false);
-const newCoursePrefix = ref('');
-const newCourseNumber = ref('');
 const courseFormError = ref('');
-const chosenCourse = ref<{ code: string; isNew: boolean } | null>(null);
-const chosenNewName = ref('');
-const chosenNewDescription = ref('');
+const chosenCourse = ref<{ code: string } | null>(null);
+const showNewCourseModal = ref(false);   // the shared NewCourseModal popup
 const savingCourse = ref(false);
 const chosenSemester = ref<SemesterSlot | 'BOTH'>('FALL');   // 'BOTH' is UI-only, expanded on confirm
 const chosenPis = ref<number[]>([]);
@@ -79,19 +75,13 @@ export function useScheduleModals() {
   const exactCourseMatch = computed(() => store.findExistingCourse(searchQuery.value) ?? null);
   const canCreateFromQuery = computed(() => !!searchQuery.value.trim() && !exactCourseMatch.value);
 
-  const composedNewCourse = computed(() => {
-    const parsed = parseCourseParts(newCoursePrefix.value, newCourseNumber.value);
-    return parsed.ok ? parsed.course.code : '';
-  });
-  const composedCourseExists = computed(() =>
-    composedNewCourse.value ? store.findExistingCourse(composedNewCourse.value) ?? null : null);
 
   const chosenExistingEntries = computed<ScheduleMapping[]>(() =>
-    chosenCourse.value && activeTargetCell.value && !chosenCourse.value.isNew
+    chosenCourse.value && activeTargetCell.value
       ? store.courseOutcomeEntries(chosenCourse.value.code, activeTargetCell.value.outcome)
       : []);
   const chosenPiUsage = computed<Record<number, string[]>>(() =>
-    chosenCourse.value && activeTargetCell.value && !chosenCourse.value.isNew
+    chosenCourse.value && activeTargetCell.value
       ? store.piUsage(chosenCourse.value.code, activeTargetCell.value.outcome)
       : {});
 
@@ -102,13 +92,9 @@ export function useScheduleModals() {
   // ---------- add-course flow ----------
   function resetAddState() {
     searchQuery.value = '';
-    isCreatingCourse.value = false;
-    newCoursePrefix.value = '';
-    newCourseNumber.value = '';
     courseFormError.value = '';
     chosenCourse.value = null;
-    chosenNewName.value = '';
-    chosenNewDescription.value = '';
+    showNewCourseModal.value = false;
     chosenPis.value = [];
     addStep.value = 'course';
   }
@@ -124,56 +110,42 @@ export function useScheduleModals() {
     resetAddState();
   }
 
-  function chooseCourse(code: string, isNew: boolean) {
-    chosenCourse.value = { code, isNew };
+  function chooseExistingCourse(code: string) {
+    chosenCourse.value = { code };
     chosenPis.value = [];
     courseFormError.value = '';
     addStep.value = 'details';
   }
 
-  function chooseExistingCourse(code: string) {
-    chooseCourse(code, false);
-  }
-
-  function applyParsedCourse(raw: string) {
-    const parsed = parseCourseCode(raw);
-    if (!parsed.ok) {
-      courseFormError.value = parsed.error;
-      return;
-    }
-    const existing = store.findExistingCourse(parsed.course.code);
-    chooseCourse(existing ?? parsed.course.code, !existing);
-  }
-
-  function beginCreateCourse() {
-    isCreatingCourse.value = true;
+  function openNewCourseModal() {
     courseFormError.value = '';
-    const parsed = parseCourseCode(searchQuery.value);
-    if (parsed.ok) {
-      newCoursePrefix.value = parsed.course.prefix;
-      newCourseNumber.value = parsed.course.number;
-    } else {
-      const bits = searchQuery.value.trim().split(/\s+|-/);
-      newCoursePrefix.value = bits[0]?.replace(/[^A-Za-z]/g, '') ?? '';
-      newCourseNumber.value = bits.slice(1).join('') || searchQuery.value.replace(/[^0-9A-Za-z]/g, '').replace(/^[A-Za-z]+/, '');
-    }
+    showNewCourseModal.value = true;
   }
 
-  function createAndAddNewCourse() {
-    const parsed = parseCourseParts(newCoursePrefix.value, newCourseNumber.value);
-    if (!parsed.ok) {
-      courseFormError.value = parsed.error;
-      return;
-    }
-    if (store.findExistingCourse(parsed.course.code)) {
-      courseFormError.value = `${parsed.course.code} already exists. Choose it from the list instead of creating a duplicate.`;
-      return;
-    }
-    chooseCourse(parsed.course.code, true);
+  function closeNewCourseModal() {
+    showNewCourseModal.value = false;
   }
 
-  function addTypedAsNewCourse() {
-    applyParsedCourse(searchQuery.value);
+  /** NewCourseModal emits {courseCode, courseName, courseDescription}: create it, then go on to semester/PI selection. */
+  async function handleNewCourseSubmitted(data: { courseCode: string; courseName: string; courseDescription: string }) {
+    showNewCourseModal.value = false;
+    const existing = store.findExistingCourse(data.courseCode);
+    if (existing) {                       // already in the catalog: just use it
+      chooseExistingCourse(existing);
+      return;
+    }
+    if (!data.courseDescription?.trim()) {
+      courseFormError.value = 'A new course needs a description.';
+      return;
+    }
+    savingCourse.value = true;
+    const created = await store.createCourse(data.courseCode, data.courseName, data.courseDescription);
+    savingCourse.value = false;
+    if (!created.ok) {
+      courseFormError.value = created.error;
+      return;
+    }
+    chooseExistingCourse(created.code);
   }
 
   function backToCourseStep() {
@@ -191,21 +163,6 @@ export function useScheduleModals() {
     const target = activeTargetCell.value;
     const chosen = chosenCourse.value;
     if (!target || !chosen || savingCourse.value) return;
-
-    if (chosen.isNew) {
-      if (!chosenNewName.value.trim() || !chosenNewDescription.value.trim()) {
-        courseFormError.value = 'A new course needs a name and a description.';
-        return;
-      }
-      savingCourse.value = true;
-      const created = await store.createCourse(chosen.code, chosenNewName.value, chosenNewDescription.value);
-      savingCourse.value = false;
-      if (!created.ok) {
-        courseFormError.value = created.error;
-        return;
-      }
-      chosenCourse.value = { code: created.code, isNew: false };
-    }
 
     // "Both" becomes two separate entries (Fall + Spring of the same academic year).
     const choice = chosenSemester.value;
@@ -400,12 +357,11 @@ export function useScheduleModals() {
 
   return {
     // add flow
-    activeTargetCell, addStep, searchQuery, isCreatingCourse, newCoursePrefix, newCourseNumber,
-    composedNewCourse, composedCourseExists, courseFormError, filteredCourses, exactCourseMatch,
-    canCreateFromQuery, isTbdTarget, outcomePis, chosenCourse, chosenNewName, chosenNewDescription,
-    savingCourse, chosenSemester, chosenPis, chosenExistingEntries, chosenPiUsage, courseNoteForTarget,
-    openCourseSearch, closeCourseSearch, chooseExistingCourse, beginCreateCourse,
-    createAndAddNewCourse, addTypedAsNewCourse, backToCourseStep, togglePi, confirmAddMapping,
+    activeTargetCell, addStep, searchQuery, courseFormError, filteredCourses, exactCourseMatch,
+    canCreateFromQuery, isTbdTarget, outcomePis, chosenCourse, showNewCourseModal, savingCourse,
+    chosenSemester, chosenPis, chosenExistingEntries, chosenPiUsage, courseNoteForTarget,
+    openCourseSearch, closeCourseSearch, chooseExistingCourse, openNewCourseModal, closeNewCourseModal,
+    handleNewCourseSubmitted, backToCourseStep, togglePi, confirmAddMapping,
     // detail
     detailTarget, detailRows, detailOutcomePis, drafts, rowErrors,
     openCourseDetail, closeCourseDetail, setDraftYear, toggleDraftPi, saveDetailRow, removeDetailRow,

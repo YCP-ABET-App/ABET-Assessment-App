@@ -2,15 +2,15 @@
 import { useScheduleModals } from '@/composables/useScheduleModals';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import { SEMESTER_CHOICES } from '@/types/schedule';
+import NewCourseModal from '@/components/NewCourseModal.vue';
 
 const store = useScheduleStore();
 const {
-  activeTargetCell, addStep, searchQuery, isCreatingCourse, newCoursePrefix, newCourseNumber,
-  composedNewCourse, composedCourseExists, courseFormError, filteredCourses, exactCourseMatch,
-  canCreateFromQuery, isTbdTarget, outcomePis, chosenCourse, chosenSemester, chosenPis,
+  activeTargetCell, addStep, searchQuery, courseFormError, filteredCourses, canCreateFromQuery,
+  isTbdTarget, outcomePis, chosenCourse, showNewCourseModal, savingCourse, chosenSemester, chosenPis,
   chosenExistingEntries, chosenPiUsage, courseNoteForTarget,
-  closeCourseSearch, chooseExistingCourse, beginCreateCourse, createAndAddNewCourse,
-  addTypedAsNewCourse, backToCourseStep, togglePi, confirmAddMapping,
+  closeCourseSearch, chooseExistingCourse, openNewCourseModal, closeNewCourseModal,
+  handleNewCourseSubmitted, backToCourseStep, togglePi, confirmAddMapping,
 } = useScheduleModals();
 </script>
 
@@ -33,7 +33,7 @@ const {
             autofocus
             @keydown.enter.prevent="filteredCourses.length === 1
               ? chooseExistingCourse(filteredCourses[0])
-              : (canCreateFromQuery && addTypedAsNewCourse())"
+              : (canCreateFromQuery && openNewCourseModal())"
           />
         </div>
 
@@ -50,28 +50,14 @@ const {
 
         <div v-if="searchQuery.trim() && filteredCourses.length === 0" class="create-course-prompt">
           <p>No matching courses.</p>
-          <button v-if="!isCreatingCourse" class="btn-save btn-small" @click="addTypedAsNewCourse">Add new course</button>
+          <button class="btn-save btn-small" @click="openNewCourseModal">Create new course</button>
         </div>
 
-        <div v-if="canCreateFromQuery && filteredCourses.length > 0 && !isCreatingCourse" class="create-course-prompt secondary">
-          <p>Don’t see the right course?</p>
-          <button class="btn-save btn-small" @click="beginCreateCourse">Create new course</button>
-        </div>
+        <p v-if="savingCourse" class="hint">Creating course...</p>
 
-        <div v-if="isCreatingCourse" class="create-course-prompt">
-          <p>Prefix and number are saved together as one course.</p>
-          <div class="create-inline">
-            <input v-model="newCoursePrefix" class="prefix-input" placeholder="CS" maxlength="8" aria-label="Course prefix"
-                   @keydown.enter.prevent="createAndAddNewCourse" />
-            <input v-model="newCourseNumber" class="number-input" placeholder="400" maxlength="5" aria-label="Course number"
-                   @keydown.enter.prevent="createAndAddNewCourse" />
-            <button class="btn-save btn-small" :disabled="!!composedCourseExists" @click="createAndAddNewCourse">Continue</button>
-            <button class="btn-cancel btn-small" @click="isCreatingCourse = false">Cancel</button>
-          </div>
-          <p v-if="composedCourseExists" class="field-error">
-            {{ composedCourseExists }} already exists. Choose it from the list instead.
-          </p>
-          <p v-else-if="composedNewCourse" class="preview">Will create <strong>{{ composedNewCourse }}</strong></p>
+        <div v-if="!(searchQuery.trim() && filteredCourses.length === 0)" class="create-course-prompt secondary">
+          <p>Course not in the list?</p>
+          <button class="btn-save btn-small" @click="openNewCourseModal">Create new course</button>
         </div>
       </template>
 
@@ -79,7 +65,6 @@ const {
       <template v-else-if="chosenCourse">
         <p class="course-line">
           <strong>{{ chosenCourse.code }}</strong>
-          <span v-if="chosenCourse.isNew" class="badge-new">new course</span>
         </p>
 
         <div v-if="chosenExistingEntries.length" class="existing-box">
@@ -138,6 +123,13 @@ const {
       <div v-if="addStep === 'course'" class="modal-actions">
         <button class="btn-cancel" @click="closeCourseSearch">Close</button>
       </div>
+
+      <!-- Shared "Add New Course" popup (same UI as the course catalog / dashboard) -->
+      <NewCourseModal
+        :is-open="showNewCourseModal"
+        @close="closeNewCourseModal"
+        @submitted="handleNewCourseSubmitted"
+      />
     </div>
   </div>
 </template>
