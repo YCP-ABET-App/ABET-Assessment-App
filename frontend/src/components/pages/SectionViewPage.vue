@@ -214,7 +214,6 @@ async function addProgramToSection() {
     selectedAddProgramId.value = null;
     await fetch_indicator_ids();
     await loadAddablePrograms();
-    await userStore.refreshGuestPrograms();
   } catch (error) {
     console.error('Error adding program to section:', error);
   } finally {
