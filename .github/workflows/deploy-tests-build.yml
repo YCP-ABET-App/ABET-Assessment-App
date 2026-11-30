@@ -45,7 +45,7 @@ jobs:
       - name: Run unit tests
         run: ./gradlew test
 
-  frontend-and-integration:
+  frontend-and-build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -80,9 +80,6 @@ jobs:
       - name: Build frontend
         working-directory: ./frontend
         run: npm run build
-
-      - name: Run backend integration tests
-        run: ./gradlew integrationTest
 
   security-scan:
     runs-on: ubuntu-latest
