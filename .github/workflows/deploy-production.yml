@@ -23,70 +23,11 @@ env:
   REGISTRY: ghcr.io
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: 'frontend/package-lock.json'
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          java-version: '21'
-          distribution: 'temurin'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: wrapper
-
-      - name: Install frontend dependencies
-        working-directory: ./frontend
-        run: npm ci
-
-      - name: Run frontend unit tests
-        working-directory: ./frontend
-        run: npm run test:unit
-
-      - name: Build frontend
-        working-directory: ./frontend
-        run: npm run build
-
-      - name: Run backend tests
-        run: ./gradlew test
-
-      - name: Run backend integration tests
-        run: ./gradlew integrationTest || true
-
-  security-scan:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          format: 'sarif'
-          output: 'trivy-results.sarif'
-
-      - name: Upload Trivy scan results
-        uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        with:
-          sarif_file: 'trivy-results.sarif'
+  ci-tests:
+    uses: ./.github/workflows/deploy-tests-build.yml
 
   build-and-push:
-    needs: [test, security-scan]
+    needs: [ci-tests]
     runs-on: ubuntu-latest
     outputs:
       image: ${{ steps.image.outputs.image }}
@@ -220,9 +161,9 @@ jobs:
 
             export IMAGE_TAG="$NEW_IMAGE"
             export FRONTEND_IMAGE_TAG="$NEW_FRONTEND_IMAGE"
-            # Optional secrets — defaults are fine until you set real staging DB creds
-            export DB_PASSWORD="${{ secrets.STAGING_DB_PASSWORD || 'staging_password' }}"
-            export DB_ROOT_PASSWORD="${{ secrets.STAGING_DB_ROOT_PASSWORD || 'staging_root_password' }}"
+            
+            export DB_PASSWORD="${{ secrets.STAGING_DB_PASSWORD }}"
+            export DB_ROOT_PASSWORD="${{ secrets.STAGING_DB_ROOT_PASSWORD }}"
 
             echo "Ensuring staging database is up (not recreated)..."
             docker compose -f "$COMPOSE_FILE" up -d database
@@ -469,4 +410,4 @@ jobs:
 
             echo "Production deployment completed successfully!"
             echo "Backend:  http://${{ secrets.DROPLET_IP }}:${APP_PORT}"
-            echo "Frontend: http://${{ secrets.DROPLET_IP }}:${FRONTEND_PORT}"
+            echo "Frontend: http://${{ secrets.DROPLET_IP }}:${FRONTEND_PORT}"  
