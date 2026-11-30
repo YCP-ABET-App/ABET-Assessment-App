@@ -222,6 +222,40 @@ export function useSummaryReportData(props: SummaryReportProps) {
     return adminNames.length ? adminNames : ['System Administrator'];
   }
 
+  function extractList(payload: any): any[] {
+    const data = payload?.data ?? payload;
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data?.content)) return data.content;
+    if (Array.isArray(data?.sections)) return data.sections;
+    return [];
+  }
+
+  async function loadSectionProgramIds(courseId: number, targetSemesterId: number): Promise<Set<number>> {
+    const sectionsRes = await api.get('/section', {
+      params: {
+        courseId,
+        semesterId: targetSemesterId,
+        programId: programId.value
+      }
+    });
+    const sections = extractList(sectionsRes.data);
+    const ids = new Set<number>();
+
+    for (const section of sections) {
+      const sectionProgramRes = await api.get('/section-program', {
+        params: {
+          sectionId: section.id,
+          programId: programId.value
+        }
+      });
+      for (const sp of extractList(sectionProgramRes.data)) {
+        if (sp.id != null) ids.add(Number(sp.id));
+      }
+    }
+
+    return ids;
+  }
+
   async function buildReportForSemester(targetSemesterId: number, adminNames: string[]): Promise<SummaryReportData | null> {
       const semesterRes = await api.get('/semesters', {
         params: { id: targetSemesterId }
@@ -233,249 +267,195 @@ export function useSummaryReportData(props: SummaryReportProps) {
 
       if (!semester) throw new Error('Semester not found');
 
-      // ------------------------------
-      // Load Outcomes
-      // ------------------------------
-      const outcomesRes = await api.get(`/outcome/bySemester/${targetSemesterId}`);
-      console.log('========== SINGLE REPORT DEBUG ==========');
-      console.log('SEMESTER ID:', semesterId.value);
-      console.log(
-        'OUTCOME RESPONSE:',
-        JSON.stringify(outcomesRes.data, null, 2)
-      );
-      console.log('=========================================');
-
-      const outcomes = outcomesRes.data.data ?? [];
-      console.log('Loaded outcomes:', outcomes.length, outcomes);
-
-      if (outcomes.length === 0) {
+      const scheduleRes = await api.get('/schedule-entry', {
+        params: {
+          programId: programId.value,
+          semesterId: targetSemesterId
+        }
+      });
+      const scheduleEntries = extractList(scheduleRes.data);
+      if (scheduleEntries.length === 0) {
         return null;
       }
 
-      // ------------------------------
-      // Load All Active Courses (once)
-      // ------------------------------
-      let allCourses: any[] = [];
-      try {
-        const coursesRes = await api.get('/courses/active', {
-          params: {
-            semesterId: targetSemesterId,
-            page: 0,
-            size: 1000
-          }
-        });
+      const entriesByCourseAndIndicator = new Map<string, any[]>();
+      const courseIds = new Set<number>();
+      const indicatorIds = new Set<number>();
 
-        allCourses = coursesRes.data.content ?? coursesRes.data.data ?? [];
-        // console.log('Loaded active courses:', allCourses.length, allCourses);
-      } catch (err: any) {
-        throw new Error('Failed to load courses');
+      for (const entry of scheduleEntries) {
+        const courseId = Number(entry.courseId);
+        const indicatorId = Number(entry.indicatorId);
+        if (!Number.isFinite(courseId) || !Number.isFinite(indicatorId)) continue;
+        courseIds.add(courseId);
+        indicatorIds.add(indicatorId);
+        const key = `${courseId}:${indicatorId}`;
+        const group = entriesByCourseAndIndicator.get(key) ?? [];
+        group.push(entry);
+        entriesByCourseAndIndicator.set(key, group);
       }
 
-      // ==============================
-      // BUILD OUTCOME DATA
-      // ==============================
+      const courseById = new Map<number, any>();
+      await Promise.all([...courseIds].map(async (id) => {
+        const res = await api.get(`/courses/${id}`);
+        const course = res.data?.data ?? res.data;
+        if (course) courseById.set(id, course);
+      }));
 
-      const outcomeDataArray: OutcomeData[] = [];
+      const indicatorById = new Map<number, any>();
+      await Promise.all([...indicatorIds].map(async (id) => {
+        const res = await api.get(`/performance-indicators/${id}`);
+        const indicator = res.data?.data ?? res.data;
+        if (indicator) indicatorById.set(id, indicator);
+      }));
 
-      for (const outcome of outcomes) {
-        const indicatorsRes = await api.get('/performance-indicators/by-outcome/active', {
-          params: { studentOutcomeId: outcome.id }
-        });
-
-        const indicators = indicatorsRes.data.data ?? [];
-        // console.log(`Outcome ${outcome.number}: found ${indicators.length} indicators`);
-        const indicatorDataArray: IndicatorData[] = [];
-        const recommendedActions: string[] = [];
-
-        const outcomeDescription =
-          outcome.description ??
-          outcome.outDescription ??
-          '';
-
-        for (const indicator of indicators) {
-          const indicatorNumber =
-            indicator.indNumber ??
-            indicator.indicatorNumber ??
-            indicator.ind_number ??
-            indicator.indicator_number;
-          const indicatorDescription = indicator.description ?? '';
-
-
-          for (const course of allCourses) {
-            console.log('SECTION REQUEST:', {
-              course: course.courseCode,
-              courseId: course.id,
-              semesterId: targetSemesterId,
-              programId: programId.value
-            });
-
-            const sectionsRes = await api.get('/section', {
-              params: {
-                courseId: course.id,
-                semesterId: targetSemesterId,
-                programId: programId.value
-              }
-            });
-
-
-            // console.log("COURSE:", course.courseCode);
-            // console.log("COURSE OBJECT:", course);
-            // console.log("COURSE ID:", course.id);
-            // console.log("SECTIONS API RESPONSE:", sectionsRes.data);
-
-            const sectionData = sectionsRes.data?.data;
-
-            const sections = Array.isArray(sectionData)
-              ? sectionData
-              : Array.isArray(sectionData?.sections)
-                ? sectionData.sections
-                : Array.isArray(sectionData?.content)
-                  ? sectionData.content
-                  : Array.isArray(sectionsRes.data?.content)
-                    ? sectionsRes.data.content
-                    : [];
-
-            console.log(
-              `Found ${sections.length} sections for ${course.courseCode}`
-            );
-
-            if (sections.length === 0) {
-              console.warn(
-                `No sections found for course ${course.courseCode}`,
-                {
-                  courseId: course.id,
-                  semesterId: targetSemesterId,
-                  response: sectionsRes.data
-                }
-              );
-              continue;
-            }
-
-            const sectionPrograms: any[] = [];
-
-            for (const section of sections) {
-              const sectionProgramRes = await api.get('/section-program', {
-                params: {
-                  sectionId: section.id,
-                  programId: programId.value
-                }
-              });
-
-              const results = sectionProgramRes.data.data ?? [];
-              sectionPrograms.push(...results);
-            }
-
-            if (sectionPrograms.length === 0) {
-              continue;
-            }
-
-            const programSectionProgramIds = new Set(
-              sectionPrograms.map((sp: any) => Number(sp.id))
-            );
-
-            const scheduleRes = await api.get('/schedule-entry', {
-              params: {
-                programId: programId.value,
-                semesterId: targetSemesterId,
-                courseId: course.id,
-                indicatorId: indicator.id
-              }
-            });
-            const scheduleEntries = scheduleRes.data.data ?? [];
-
-            if (scheduleEntries.length === 0) {
-              continue;
-            }
-
-            const formattedMeasures: IndicatorMeasure[] = [];
-
-            for (const entry of scheduleEntries) {
-              const measuresRes = await api.get('/measure', {
-                params: { scheduleEntryId: entry.id, active: true }
-              });
-              const measures = measuresRes.data.data ?? [];
-
-              for (const measure of measures) {
-                const resultsRes = await api.get('/measure-result', {
-                  params: { measureId: measure.id }
-                });
-                const results = (resultsRes.data.data ?? []).filter((r: any) =>
-                  programSectionProgramIds.has(Number(r.sectionProgramId))
-                );
-
-                let met = 0;
-                let exceeded = 0;
-                let below = 0;
-                const notes: string[] = [];
-
-                for (const result of results) {
-                  met += Number(result.studentsMet) || 0;
-                  exceeded += Number(result.studentsExceeded) || 0;
-                  below += Number(result.studentsBelow) || 0;
-                  if (result.observation) {
-                    notes.push(result.observation);
-                  }
-                }
-
-                const pct = calculateMetPercentage(met, exceeded, below);
-                const status = determineStatus(pct);
-                const recAction = measure.recommendedAction ?? null;
-
-                formattedMeasures.push({
-                  measureId: measure.id,
-                  scheduleEntryId: entry.id,
-                  courseCode: course.courseCode,
-                  description: measure.description ?? 'No description',
-                  studentsMet: met,
-                  studentsExceeded: exceeded,
-                  studentsBelow: below,
-                  met,
-                  exceeded,
-                  below,
-                  metPercentage: pct,
-                  status,
-                  note: notes.length ? [...new Set(notes)].join(' ') : undefined,
-                  recommendedAction: recAction
-                });
-
-                if (recAction) {
-                  recommendedActions.push(recAction);
-                }
-              }
-            }
-
-            if (formattedMeasures.length > 0) {
-              const studentCount = formattedMeasures.reduce((max, m) => {
-                const total = (m.studentsMet ?? 0) + (m.studentsExceeded ?? 0) + (m.studentsBelow ?? 0);
-                return Math.max(max, total);
-              }, 0);
-
-              indicatorDataArray.push({
-                id: indicator.id,
-                indicatorNumber: `${outcome.number}.${indicatorNumber}`,
-                indicatorDescription,
-                courseCode: course.courseCode,
-                studentCount,
-                measures: formattedMeasures
-              });
-            }
-          }
+      const outcomeIds = new Set<number>();
+      for (const indicator of indicatorById.values()) {
+        const outcomeId = Number(indicator.studentOutcomeId);
+        if (Number.isFinite(outcomeId) && outcomeId > 0) {
+          outcomeIds.add(outcomeId);
         }
+      }
 
-        if (indicatorDataArray.length > 0) {
-          outcomeDataArray.push({
-            outcomeNumber: outcome.number,
-            outcomeDescription,
-            overallStatus: determineOutcomeStatus(indicatorDataArray),
-            indicators: indicatorDataArray,
-            recommendedActions: [...new Set(recommendedActions)]
+      const outcomeById = new Map<number, any>();
+      await Promise.all([...outcomeIds].map(async (id) => {
+        const res = await api.get(`/outcome/${id}`);
+        const outcome = res.data?.data ?? res.data;
+        if (outcome) outcomeById.set(id, outcome);
+      }));
+
+      const sectionProgramIdsByCourse = new Map<number, Set<number>>();
+      await Promise.all([...courseIds].map(async (courseId) => {
+        sectionProgramIdsByCourse.set(
+          courseId,
+          await loadSectionProgramIds(courseId, targetSemesterId)
+        );
+      }));
+
+      type OutcomeBucket = {
+        outcomeNumber: number;
+        outcomeDescription: string;
+        indicators: IndicatorData[];
+        recommendedActions: string[];
+      };
+      const buckets = new Map<number, OutcomeBucket>();
+
+      for (const [key, entries] of entriesByCourseAndIndicator) {
+        const [courseIdRaw, indicatorIdRaw] = key.split(':');
+        const courseId = Number(courseIdRaw);
+        const indicatorId = Number(indicatorIdRaw);
+        const course = courseById.get(courseId);
+        const indicator = indicatorById.get(indicatorId);
+        if (!course || !indicator) continue;
+
+        const outcome = outcomeById.get(Number(indicator.studentOutcomeId));
+        const outcomeNumber = Number(outcome?.number ?? outcome?.outNumber);
+        if (!Number.isFinite(outcomeNumber)) continue;
+
+        const indicatorNumber =
+          indicator.indicatorNumber ??
+          indicator.indNumber ??
+          indicator.ind_number ??
+          indicator.indicator_number;
+        const indicatorDescription = indicator.description ?? '';
+        const programSectionProgramIds = sectionProgramIdsByCourse.get(courseId) ?? new Set<number>();
+        const formattedMeasures: IndicatorMeasure[] = [];
+        const recActions: string[] = [];
+
+        for (const entry of entries) {
+          const measuresRes = await api.get('/measure', {
+            params: { scheduleEntryId: entry.id, active: true }
           });
+          const measures = extractList(measuresRes.data);
+
+          for (const measure of measures) {
+            const resultsRes = await api.get('/measure-result', {
+              params: { measureId: measure.id }
+            });
+            const results = extractList(resultsRes.data).filter((r: any) =>
+              programSectionProgramIds.has(Number(r.sectionProgramId))
+            );
+
+            let met = 0;
+            let exceeded = 0;
+            let below = 0;
+            const notes: string[] = [];
+
+            for (const result of results) {
+              met += Number(result.studentsMet) || 0;
+              exceeded += Number(result.studentsExceeded) || 0;
+              below += Number(result.studentsBelow) || 0;
+              if (result.observation) {
+                notes.push(result.observation);
+              }
+            }
+
+            const pct = calculateMetPercentage(met, exceeded, below);
+            const status = determineStatus(pct);
+            const recAction = measure.recommendedAction ?? null;
+
+            formattedMeasures.push({
+              measureId: measure.id,
+              scheduleEntryId: entry.id,
+              courseCode: course.courseCode,
+              description: measure.description ?? 'No description',
+              studentsMet: met,
+              studentsExceeded: exceeded,
+              studentsBelow: below,
+              met,
+              exceeded,
+              below,
+              metPercentage: pct,
+              status,
+              note: notes.length ? [...new Set(notes)].join(' ') : undefined,
+              recommendedAction: recAction
+            });
+
+            if (recAction) {
+              recActions.push(recAction);
+            }
+          }
         }
+
+        if (formattedMeasures.length === 0) {
+          continue;
+        }
+
+        let bucket = buckets.get(outcomeNumber);
+        if (!bucket) {
+          bucket = {
+            outcomeNumber,
+            outcomeDescription: outcome?.description ?? outcome?.outDescription ?? '',
+            indicators: [],
+            recommendedActions: []
+          };
+          buckets.set(outcomeNumber, bucket);
+        }
+
+        const studentCount = formattedMeasures.reduce((max, m) => {
+          const total = (m.studentsMet ?? 0) + (m.studentsExceeded ?? 0) + (m.studentsBelow ?? 0);
+          return Math.max(max, total);
+        }, 0);
+
+        bucket.indicators.push({
+          id: indicator.id,
+          indicatorNumber: `${outcomeNumber}.${indicatorNumber}`,
+          indicatorDescription,
+          courseCode: course.courseCode,
+          studentCount,
+          measures: formattedMeasures
+        });
+        bucket.recommendedActions.push(...recActions);
       }
 
-      // ==============================
-      // FINAL REPORT OBJECT
-      // ==============================
+      const outcomeDataArray: OutcomeData[] = [...buckets.values()]
+        .map((bucket) => ({
+          outcomeNumber: bucket.outcomeNumber,
+          outcomeDescription: bucket.outcomeDescription,
+          overallStatus: determineOutcomeStatus(bucket.indicators),
+          indicators: bucket.indicators,
+          recommendedActions: [...new Set(bucket.recommendedActions)]
+        }))
+        .sort((a, b) => a.outcomeNumber - b.outcomeNumber);
 
       if (outcomeDataArray.length === 0) {
         return null;
@@ -526,7 +506,7 @@ export function useSummaryReportData(props: SummaryReportProps) {
 
       if (parts.length === 0) {
         error.value = ids.length === 1
-          ? 'No student outcomes found for this semester'
+          ? 'No scheduled assessments were found for this semester'
           : 'No scheduled assessments were found for the selected semester range';
         return;
       }

@@ -200,9 +200,15 @@ function emitUpdate() {
   border: 1px solid var(--color-border-light);
   border-radius: 0.25rem;
   background: var(--color-white);
-  color: var(--color-text-primary);
+  color: #111827;
+  caret-color: #111827;
   font-family: inherit;
+  font-style: normal;
   resize: vertical;
+}
+
+.action-input::placeholder {
+  color: #6b7280;
 }
 
 .fcar-link{

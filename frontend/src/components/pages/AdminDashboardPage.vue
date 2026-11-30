@@ -83,17 +83,11 @@ function navigateToCourseCatalog() {
         <hr class="divider" />
 
         <div class="actions">
-          <BaseButton @click="navigateToSummary">
-            View 1-Year Summary Report
-          </BaseButton>
-          <BaseButton @click="navigateToMultiYearReport">
-            View Multi-Year Summary Report
-          </BaseButton>
           <BaseButton
             @click="navigateToCombinedReport"
             variant="primary"
           >
-            View Combined Summary Report
+            Generate Summary Report
           </BaseButton>
           <BaseButton @click="navigateToCourseCatalog">
             Course Catalog
