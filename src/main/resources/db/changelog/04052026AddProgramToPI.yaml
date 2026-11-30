@@ -15,3 +15,6 @@ databaseChangeLog:
                   type: BIGINT
                   constraints:
                     nullable: false
+# Commented out 11/30/26 due to adding program_id into docker-schema.sql
+# if this is left uncommented, liquidbase attempts to insert a duplicate entry
+# causing container build to fail
