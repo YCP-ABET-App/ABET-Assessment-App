@@ -99,6 +99,7 @@ CREATE TABLE student_outcome (
     out_description TEXT NOT NULL,
     evaluation TEXT NULL,
     semester_id BIGINT NOT NULL,
+    program_id BIGINT NOT NULL,
     -- From BaseEntity
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
@@ -107,7 +108,8 @@ CREATE TABLE student_outcome (
     deleted_at TIMESTAMP NULL,
     -- StudentOutcome-specific
     is_active BOOLEAN DEFAULT TRUE NOT NULL,
-    FOREIGN KEY (semester_id) REFERENCES semester(id)
+    FOREIGN KEY (semester_id) REFERENCES semester(id),
+    FOREIGN KEY (program_id) REFERENCES program(id)
 );
 
 -- Performance indicators table
@@ -120,6 +122,7 @@ CREATE TABLE performance_indicator (
     ind_description TEXT NOT NULL,
     evaluation TEXT NULL,
     student_outcome_id BIGINT NOT NULL,
+    program_id BIGINT NOT NULL,
     threshold_percentage DECIMAL(5,2) DEFAULT 70.00,
     met_rubric TEXT NULL,
     exceeds_rubric TEXT NULL,
@@ -132,7 +135,8 @@ CREATE TABLE performance_indicator (
     deleted_at TIMESTAMP NULL,
     -- PerformanceIndicator-specific
     is_active BOOLEAN DEFAULT TRUE NOT NULL,
-    FOREIGN KEY (student_outcome_id) REFERENCES student_outcome(id)
+    FOREIGN KEY (student_outcome_id) REFERENCES student_outcome(id),
+    FOREIGN KEY (program_id) REFERENCES program(id)
 );
 
 -- Course table
