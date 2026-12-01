@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { storeToRefs } from 'pinia';
 import { useScheduleStore } from '@/stores/scheduleStore';
+import { useUserStore } from '@/stores/user-store';
 import { useScheduleModals } from '@/composables/useScheduleModals';
 import type { OutcomeMapping, PerformanceIndicatorDetail } from '@/types/schedule';
 
 const store = useScheduleStore();
+const { canWrite } = storeToRefs(useUserStore());
 const {
   openRubricModal,
   pendingDelete,
@@ -60,8 +63,12 @@ function openPi(so: OutcomeMapping, pi: PerformanceIndicatorDetail) {
       <summary>Student Outcome - Performance Indicator Descriptions Map Dropdown</summary>
       <div class="dropdown-content">
         <div class="table-toolbar">
-          <p class="hint">Open a performance indicator to edit the student outcome text. Student outcomes cannot be removed from this table.</p>
-          <button class="btn-save btn-small" type="button" @click="addOutcome">+ Add SO</button>
+          <p class="hint">
+            {{ canWrite
+              ? 'Open a performance indicator to edit the student outcome text. Student outcomes cannot be removed from this table.'
+              : 'Read-only view of student outcomes and performance indicators.' }}
+          </p>
+          <button v-if="canWrite" class="btn-save btn-small" type="button" @click="addOutcome">+ Add SO</button>
         </div>
 
         <p v-if="tableError" class="field-error">{{ tableError }}</p>
@@ -94,6 +101,7 @@ function openPi(so: OutcomeMapping, pi: PerformanceIndicatorDetail) {
                   {{ so.pis[index - 1].name }}
                 </span>
                 <button
+                  v-if="canWrite"
                   class="chip-remove"
                   type="button"
                   title="Remove PI"
@@ -102,7 +110,7 @@ function openPi(so: OutcomeMapping, pi: PerformanceIndicatorDetail) {
               </template>
             </td>
             <td class="col-actions">
-              <button class="btn-save btn-small" type="button" @click="addPi(so)">+ PI</button>
+              <button v-if="canWrite" class="btn-save btn-small" type="button" @click="addPi(so)">+ PI</button>
             </td>
           </tr>
           </tbody>

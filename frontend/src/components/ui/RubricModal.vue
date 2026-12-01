@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { storeToRefs } from 'pinia';
 import { useScheduleModals } from '@/composables/useScheduleModals';
+import { useUserStore } from '@/stores/user-store';
+
+const { canWrite } = storeToRefs(useUserStore());
 
 const {
   selectedPI,
@@ -68,6 +72,7 @@ function handleCancel() {
             v-model="outcomeDescriptionForm"
             rows="3"
             :maxlength="TEXT_LIMITS.outcome.max"
+            :readonly="!canWrite"
             placeholder="Describe this student outcome..."
           ></textarea>
           <span class="char-count">{{ outcomeDescriptionForm.trim().length }}/{{ TEXT_LIMITS.outcome.max }}</span>
@@ -80,6 +85,7 @@ function handleCancel() {
             v-model="piDefinitionForm"
             rows="3"
             :maxlength="TEXT_LIMITS.piDefinition.max"
+            :readonly="!canWrite"
             placeholder="Describe what this performance indicator measures..."
           ></textarea>
           <span class="char-count">{{ piDefinitionForm.trim().length }}/{{ TEXT_LIMITS.piDefinition.max }}</span>
@@ -94,6 +100,7 @@ function handleCancel() {
             v-model="rubricForm.below"
             rows="2"
             :maxlength="TEXT_LIMITS.rubric.max"
+            :readonly="!canWrite"
             placeholder="Criteria for below expectations..."
           ></textarea>
           <p v-if="shownError('below')" class="field-error">{{ shownError('below') }}</p>
@@ -105,6 +112,7 @@ function handleCancel() {
             v-model="rubricForm.met"
             rows="2"
             :maxlength="TEXT_LIMITS.rubric.max"
+            :readonly="!canWrite"
             placeholder="Criteria for meeting expectations..."
           ></textarea>
           <p v-if="shownError('met')" class="field-error">{{ shownError('met') }}</p>
@@ -116,6 +124,7 @@ function handleCancel() {
             v-model="rubricForm.exceeds"
             rows="2"
             :maxlength="TEXT_LIMITS.rubric.max"
+            :readonly="!canWrite"
             placeholder="Criteria for exceeding expectations..."
           ></textarea>
           <p v-if="shownError('exceeds')" class="field-error">{{ shownError('exceeds') }}</p>
@@ -147,12 +156,22 @@ function handleCancel() {
       <p v-if="rubricSaveError" class="field-error">{{ rubricSaveError }}</p>
       <div class="modal-actions">
         <button class="btn-cancel" type="button" @click="handleCancel">
-          {{ saveStep === 'edit' ? 'Cancel' : 'Back' }}
+          {{ !canWrite || saveStep === 'edit' ? 'Close' : 'Back' }}
         </button>
-        <button v-if="saveStep === 'edit'" class="btn-save" type="button" @click="beginSaveReview">
+        <button
+          v-if="canWrite && saveStep === 'edit'"
+          class="btn-save"
+          type="button"
+          @click="beginSaveReview"
+        >
           Review Changes
         </button>
-        <button class="btn-save" :disabled="savingRubric" @click="saveRubric">
+        <button
+          v-if="canWrite && saveStep !== 'edit'"
+          class="btn-save"
+          :disabled="savingRubric"
+          @click="saveRubric"
+        >
           {{ savingRubric ? 'Saving...' : 'Save' }}
         </button>
       </div>
