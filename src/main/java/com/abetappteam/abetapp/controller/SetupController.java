@@ -68,7 +68,8 @@ public class SetupController {
         userMap.put("email", user.getEmail());
         userMap.put("firstName", user.getFirstName());
         userMap.put("lastName", user.getLastName());
-        userMap.put("role", "ADMIN");
+        userMap.put("admin", "ADMIN");
+        userMap.put("role", user.getRole());  
         userMap.put("currentProgramId", program.getId());
 
         Map<String, Object> response = new HashMap<>();
