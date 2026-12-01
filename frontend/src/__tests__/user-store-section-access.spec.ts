@@ -23,7 +23,7 @@ describe('user-store canAccessSection', () => {
     vi.clearAllMocks()
   })
 
-  function seedInstructor(overrides?: { programs?: { programId: number; isAdmin: boolean; role: 'ADMIN' | 'INSTRUCTOR' }[] }) {
+  function seedInstructor(overrides?: { programs?: { programId: number; isAdmin: boolean; admin: 'ADMIN' | 'INSTRUCTOR' }[] }) {
     const userStore = useUserStore()
     userStore.$patch({
       authToken: 'fake-token',
@@ -32,10 +32,10 @@ describe('user-store canAccessSection', () => {
         email: 'instructor@example.com',
         firstName: 'Test',
         lastName: 'Instructor',
-        role: 'INSTRUCTOR',
+        admin: 'INSTRUCTOR',
       },
       programs: overrides?.programs ?? [
-        { programId: 1, isAdmin: false, role: 'INSTRUCTOR' },
+        { programId: 1, isAdmin: false, admin: 'INSTRUCTOR' },
       ],
     })
     return userStore
@@ -64,8 +64,8 @@ describe('user-store canAccessSection', () => {
   it('allows access when the user is admin of a program tied to the section', async () => {
     const userStore = seedInstructor({
       programs: [
-        { programId: 7, isAdmin: true, role: 'ADMIN' },
-        { programId: 3, isAdmin: false, role: 'INSTRUCTOR' },
+        { programId: 7, isAdmin: true, admin: 'ADMIN' },
+        { programId: 3, isAdmin: false, admin: 'INSTRUCTOR' },
       ],
     })
 
@@ -83,7 +83,7 @@ describe('user-store canAccessSection', () => {
 
   it('denies access when the user is not the instructor and not admin of a linked program', async () => {
     const userStore = seedInstructor({
-      programs: [{ programId: 1, isAdmin: false, role: 'INSTRUCTOR' }],
+      programs: [{ programId: 1, isAdmin: false, admin: 'INSTRUCTOR' }],
     })
 
     vi.mocked(api.get)
