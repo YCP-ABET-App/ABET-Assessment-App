@@ -11,7 +11,7 @@ import BaseInput from './ui/BaseInput.vue';
 
 // User store for role checking
 const userStore = useUserStore();
-const { isAdmin } = storeToRefs(userStore);
+const { isAdmin, canWrite } = storeToRefs(userStore);
 
 // Toast notifications
 const toast = useToast();
@@ -255,10 +255,10 @@ initialize()
       :key="measure_obj.id"
       :measure_prop="measure_obj"
       :instructor_id="instructor_id"
-      :is-admin="isAdmin"
+      :is-admin="canWrite && isAdmin"
       @refresh="fetch_measures"
     />
-    <BaseButton variant="primary" @click="add_measure">Add Measure</BaseButton>
+    <BaseButton v-if="canWrite" variant="primary" @click="add_measure">Add Measure</BaseButton>
   </div>
 
   <!-- Edit Indicator Modal (Admin Only) -->

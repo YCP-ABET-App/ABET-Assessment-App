@@ -26,6 +26,7 @@ function openCourseCatalog() {
 
 // Warn before leaving (course catalog, navbar, back button) with unsaved schedule edits.
 onBeforeRouteLeave(() => {
+  if (!userStore.canWrite) return true;
   if (store.dirty && !window.confirm('You have unsaved schedule changes. Leave without saving?')) return false;
 });
 const showCurrentConfirm = ref(false);
@@ -58,11 +59,17 @@ async function save(confirmCurrent = false) {
     <header>
       <h1>Schedule Entry</h1>
       <div class="save-bar">
-        <span v-if="store.dirty" class="dirty">Unsaved changes</span>
+        <span v-if="store.dirty && userStore.canWrite" class="dirty">Unsaved changes</span>
         <button class="btn-cancel" @click="openCourseCatalog">Course Catalog</button>
-        <button class="btn-save" :disabled="!store.dirty || store.saving || store.loading" @click="save()">
+        <button
+          v-if="userStore.canWrite"
+          class="btn-save"
+          :disabled="!store.dirty || store.saving || store.loading"
+          @click="save()"
+        >
           {{ store.saving ? 'Saving...' : 'Save Schedule' }}
         </button>
+        <span v-else class="dirty">Read-only (observer)</span>
       </div>
       <p v-if="saveError" class="field-error">{{ saveError }}</p>
     </header>

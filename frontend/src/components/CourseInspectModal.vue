@@ -76,7 +76,7 @@ const submittingSection = ref(false);
 const loading = ref(false);
 const error = ref<string | null>(null);
 const indicatorsWithMeasures = ref<IndicatorWithMeasures[]>([]);
-const { currentProgramId, currentSemesterId } = storeToRefs(userStore);
+const { currentProgramId, currentSemesterId, canWrite } = storeToRefs(userStore);
 const currentCourseSemesterSections = ref<Section[]>([]);
 const availableInstructors = ref<Array<{id: number; fullName: string}>>([]);
 
@@ -484,6 +484,7 @@ function openSectionDetails(sectionId: number) {
               <td>{{ section.instructor }} </td>
               <td style="text-align: center;" @click.stop>
                 <button
+                  v-if="canWrite"
                   @click="deleteSection(section.id)"
                   class="btn-delete-icon"
                   title="Delete section"
@@ -493,7 +494,7 @@ function openSectionDetails(sectionId: number) {
                 </button>
               </td>
             </tr>
-            <tr v-if="showNewSectionForm" class="course-row form-row">
+            <tr v-if="canWrite && showNewSectionForm" class="course-row form-row">
               <td colspan="2">
                 <div class="new-section-form">
                   <input
@@ -535,7 +536,7 @@ function openSectionDetails(sectionId: number) {
               </td>
             </tr>
             <tr
-              v-if="!showNewSectionForm"
+              v-if="canWrite && !showNewSectionForm"
               class="course-row clickable"
               @click="openNewSectionForm()">
                   <td :style="{ color: 'green' }">Add a new section +</td>
@@ -635,6 +636,7 @@ function openSectionDetails(sectionId: number) {
     <template #footer>
       <div class="footer-container">
         <BaseButton
+          v-if="canWrite"
           variant="danger"
           @click="deleteCourse"
           :disabled="loading || deleting"

@@ -8,12 +8,17 @@ const props = defineProps({
   username: String,
   isInstructor: Boolean,
   isAdmin: Boolean,
+  isObserver: Boolean,
   isInstitutionLoginPage: Boolean,
 })
 
 const emit = defineEmits(["logout"])
 
-const { currentProgramId, isSuper } = storeToRefs(useUserStore())
+const userStore = useUserStore()
+const { currentProgramId, isSuper } = storeToRefs(userStore)
+const showAdminNav = computed(
+  () => props.isAdmin || props.isObserver || userStore.canViewAdmin
+)
 
 const scheduleEntryPath = computed(() =>
   currentProgramId.value ? `/${currentProgramId.value}/schedule-entry` : null
@@ -36,7 +41,7 @@ const scheduleEntryPath = computed(() =>
         <!-- SUPER users only get Home (-> super admin dashboard) and Log Out -->
         <template v-if="loggedIn && !isSuper">
 
-        <template v-if="isAdmin && isInstructor">
+        <template v-if="showAdminNav">
           <div class="nav-divider"></div>
           <router-link to="/admin-dashboard" class="nav_button">Admin</router-link>
           <div class="nav-divider"></div>

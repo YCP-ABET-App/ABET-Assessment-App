@@ -24,7 +24,7 @@ interface ProgramOption {
 
 const router = useRouter();
 const userStore = useUserStore();
-const { isLoggedIn, user } = storeToRefs(userStore);
+const { isLoggedIn, user, canWrite } = storeToRefs(userStore);
 
 const displayName = computed(() => {
   if (user.value?.firstName && user.value?.lastName) {
@@ -210,7 +210,7 @@ onMounted(loadCatalog);
             <h1>Course Catalog</h1>
             <p class="subtitle">All catalog courses. Editing a course does not change schedule entries.</p>
           </div>
-          <BaseButton variant="primary" @click="isNewCourseModalOpen = true">
+          <BaseButton v-if="canWrite" variant="primary" @click="isNewCourseModalOpen = true">
             Add Course
           </BaseButton>
         </header>
@@ -263,6 +263,7 @@ onMounted(loadCatalog);
               </span>
             </button>
             <button
+              v-if="canWrite"
               class="simple-edit-btn"
               type="button"
               title="Edit course"

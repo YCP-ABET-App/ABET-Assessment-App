@@ -1,7 +1,6 @@
 package com.abetappteam.abetapp.service;
 
-import com.abetappteam.abetapp.entity.Course;
-import com.abetappteam.abetapp.entity.ProgramUser;
+import com.abetappteam.abetapp.entity.*;
 import com.abetappteam.abetapp.exception.ConflictException;
 import com.abetappteam.abetapp.exception.ResourceNotFoundException;
 import com.abetappteam.abetapp.repository.CourseRepository;
@@ -11,7 +10,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.abetappteam.abetapp.dto.ProgramDTO;
-import com.abetappteam.abetapp.entity.Program;
 import com.abetappteam.abetapp.repository.ProgramRepository;
 
 import java.util.List;
@@ -153,11 +151,15 @@ public class ProgramService extends BaseService<Program, Long, ProgramRepository
      * Useful for initial login
      */
     @Transactional(readOnly = true)
-    public ProgramUser getDefaultProgramForUser(Long userId) {
-        logger.debug("Getting default program for user ID: {}", userId);
-        List<ProgramUser> programs = getActiveProgramsForUser(userId);
+    public ProgramUser getDefaultProgramForUser(Users user) {
+        logger.debug("Getting default program for user ID: {}", user.getId());
+        List<ProgramUser> programs = getActiveProgramsForUser(user.getId());
 
         if (programs.isEmpty()) {
+            // Observers are global read-only users and do not require program membership
+            if (user.getRole() == UserRole.OBSERVER) {
+                return null;
+            }
             throw new ResourceNotFoundException("User is not associated with any programs");
         }
 

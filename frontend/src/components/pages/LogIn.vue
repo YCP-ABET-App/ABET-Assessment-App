@@ -19,7 +19,9 @@ async function login() {
 
     if (userStore.isSuper) {
       await router.push('/super-admin')
-    } else if (userStore.isAdmin || userStore.isInstructor) {
+    } else if (userStore.isObserver || userStore.canViewAdmin) {
+      await router.push('/admin-dashboard')
+    } else if (userStore.isInstructor) {
       await router.push('/dashboard')
     } else {
       await router.push('/')

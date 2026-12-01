@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { ref, reactive, watch } from "vue";
+import { storeToRefs } from "pinia";
 import { useReportCollapse } from "@/composables/use-report-collapse";
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
 import { useGoogleDrive } from '@/composables/use-google-drive';
+import { useUserStore } from "@/stores/user-store";
 
 import ReportOutcome from "@/components/report/ReportOutcome.vue";
 import { BaseButton, BaseCard } from "@/components/ui";
+
+const { canWrite } = storeToRefs(useUserStore());
 
 const props = defineProps<{
   report: any;
@@ -327,13 +331,13 @@ function handleRegenerate() {
     <!-- Toolbar -->
     <div class="toolbar">
       <div class="toolbar-left">
-        <BaseButton v-if="!editMode" variant="primary" @click="startEdit">Edit</BaseButton>
-        <div v-if="!editMode" class="toolbar-divider"></div>
-        <BaseButton v-if="editMode" variant="success" @click="saveEdit">Save</BaseButton>
-        <div v-if="editMode" class="toolbar-divider"></div>
-        <BaseButton v-if="editMode" variant="secondary" @click="cancelEdit">Cancel</BaseButton>
-        <div v-if="editMode" class="toolbar-divider"></div>
-        <BaseButton variant="danger" @click="handleRegenerate">Regenerate Report</BaseButton>
+        <BaseButton v-if="canWrite && !editMode" variant="primary" @click="startEdit">Edit</BaseButton>
+        <div v-if="canWrite && !editMode" class="toolbar-divider"></div>
+        <BaseButton v-if="canWrite && editMode" variant="success" @click="saveEdit">Save</BaseButton>
+        <div v-if="canWrite && editMode" class="toolbar-divider"></div>
+        <BaseButton v-if="canWrite && editMode" variant="secondary" @click="cancelEdit">Cancel</BaseButton>
+        <div v-if="canWrite && editMode" class="toolbar-divider"></div>
+        <BaseButton v-if="canWrite" variant="danger" @click="handleRegenerate">Regenerate Report</BaseButton>
       </div>
 
       <div class="toolbar-right">
@@ -354,7 +358,7 @@ function handleRegenerate() {
           {{ exportingDrive ? 'Exporting...' : 'Export to Google Drive' }}
         </BaseButton>
 
-        <BaseButton variant="primary" @click="handleImport">Import Summary</BaseButton>
+        <BaseButton v-if="canWrite" variant="primary" @click="handleImport">Import Summary</BaseButton>
       </div>
     </div>
 

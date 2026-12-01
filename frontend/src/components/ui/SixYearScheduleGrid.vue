@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { storeToRefs } from 'pinia';
 import { useScheduleStore } from '@/stores/scheduleStore';
+import { useUserStore } from '@/stores/user-store';
 import { useScheduleModals } from '@/composables/useScheduleModals';
 import { TBD } from '@/types/schedule';
 
 const store = useScheduleStore();
+const { canWrite } = storeToRefs(useUserStore());
 const { openCourseSearch, openCourseDetail } = useScheduleModals();
 
 function chipTitle(entries: ReturnType<typeof store.coursesInCell>[number]['entries']) {
@@ -84,6 +87,7 @@ function matches(course: string) {
                 </small>
               </span>
               <button
+                v-if="canWrite"
                 class="btn-add-chip"
                 :disabled="store.isLockedYear(col)"
                 :title="store.isLockedYear(col) ? 'This year has ended' : 'Add Course'"

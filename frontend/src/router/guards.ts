@@ -95,17 +95,20 @@ export async function authGuard(
     return
   }
 
-  // Handle admin routes
-  if (requiresAdmin && !userStore.isAdmin) {
+  // Admin-view routes: real admins and observers (read-only) may enter
+  if (requiresAdmin && !userStore.canViewAdmin) {
     next({ name: 'Home' })
     return
   }
 
   if (requiresSectionAccess) {
     const sectionId = Number(to.params.section_id)
-    if (!sectionId || !(await userStore.canAccessSection(sectionId))) {
-      next({ name: 'Home' })
-      return
+    // Observers may view sections; instructors/admins still need access checks
+    if (!userStore.isObserver) {
+      if (!sectionId || !(await userStore.canAccessSection(sectionId))) {
+        next({ name: 'Home' })
+        return
+      }
     }
   }
 
