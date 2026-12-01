@@ -9,9 +9,9 @@ export interface User {
   email: string;
   firstName?: string;
   lastName?: string;
-  admin: "ADMIN" | "INSTRUCTOR";
+  admin: "ADMIN" | "INSTRUCTOR" | null;
   role?: UserRole;
-  currentProgramId?: number;
+  currentProgramId?: number | null;
   hasCourses?: boolean;
   hasSection?: boolean;
 }
@@ -60,12 +60,16 @@ export const useUserStore = defineStore('user', () => {
   const isLoggedIn = computed(() => !!authToken.value && !!user.value);
   const isAdmin = computed(() => user.value?.admin?.toUpperCase() === "ADMIN");
   const isInstructor = computed(() => {
+    if (user.value?.role === UserRole.OBSERVER) return false;
     const admin = user.value?.admin?.toUpperCase();
     return user.value?.hasCourses === true || admin === "INSTRUCTOR" || admin === "ADMIN";
   });
 
   const isObserver = computed(() => user.value?.role === UserRole.OBSERVER);
   const isSuper = computed(() => user.value?.role === UserRole.SUPER);
+  /** Observers may view admin dashboards/courses but cannot mutate data */
+  const canViewAdmin = computed(() => isAdmin.value || isObserver.value || isSuper.value);
+  const canWrite = computed(() => isLoggedIn.value && !isObserver.value);
 
   const userId = computed(() => user.value?.id ?? 0);
 
@@ -92,17 +96,18 @@ export const useUserStore = defineStore('user', () => {
         hasCourses: data.hasCourses
       };
       authToken.value = data.authToken;
-      programs.value = data.programs;
-      currentProgramId.value = data.user.currentProgramId;
+      programs.value = data.programs ?? [];
+      currentProgramId.value = data.user.currentProgramId ?? null;
 
       // Persist to storage
       localStorage.setItem("authToken", data.authToken);
-      localStorage.setItem("currentUser", JSON.stringify(data.user));
-      localStorage.setItem("programs", JSON.stringify(data.programs));
-      localStorage.setItem(
-        "currentProgramId",
-        String(data.user.currentProgramId)
-      );
+      localStorage.setItem("currentUser", JSON.stringify(user.value));
+      localStorage.setItem("programs", JSON.stringify(programs.value));
+      if (currentProgramId.value != null) {
+        localStorage.setItem("currentProgramId", String(currentProgramId.value));
+      } else {
+        localStorage.removeItem("currentProgramId");
+      }
 
       return data;
     } catch (err: any) {
@@ -150,6 +155,19 @@ export const useUserStore = defineStore('user', () => {
   async function switchProgram(programId: number) {
     if (!authToken.value) return;
 
+    // Observers switch program locally (read-only; no membership / JWT rewrite)
+    if (isObserver.value) {
+      currentProgramId.value = programId;
+      if (user.value) {
+        user.value.currentProgramId = programId;
+        localStorage.setItem("currentUser", JSON.stringify(user.value));
+      }
+      localStorage.setItem("currentProgramId", String(programId));
+      localStorage.removeItem("currentSemesterId");
+      currentSemesterId.value = null;
+      return;
+    }
+
     try {
       const { data } = await api.post("/users/switch-program", { programId });
 
@@ -186,7 +204,11 @@ export const useUserStore = defineStore('user', () => {
     if (token) authToken.value = token;
     if (storedUser) user.value = JSON.parse(storedUser);
     if (storedPrograms) programs.value = JSON.parse(storedPrograms);
-    if (storedPid) currentProgramId.value = Number(storedPid);
+    if (storedPid && storedPid !== "null" && storedPid !== "undefined") {
+      currentProgramId.value = Number(storedPid);
+    } else {
+      currentProgramId.value = null;
+    }
     if (storedSemesterId) currentSemesterId.value = Number(storedSemesterId);
   }
 
@@ -242,6 +264,9 @@ export const useUserStore = defineStore('user', () => {
   async function canAccessSection(sectionId: number): Promise<boolean> {
     if (!sectionId || !userId.value) return false;
 
+    // Observers may browse section pages read-only
+    if (isObserver.value) return true;
+
     try {
       const { data: sectionUserRes } = await api.get("/section-user", {
         params: { sectionId, userId: userId.value },
@@ -284,6 +309,8 @@ export const useUserStore = defineStore('user', () => {
     isInstructor,
     isObserver,
     isSuper,
+    canViewAdmin,
+    canWrite,
     userId,
     userFullName,
 
