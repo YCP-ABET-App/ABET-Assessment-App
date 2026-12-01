@@ -2,13 +2,15 @@ import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import api from "@/api";
 import router from "@/router";
+import { UserRole } from '@/types/user'
 
 export interface User {
   id: number;
   email: string;
   firstName?: string;
   lastName?: string;
-  role: "ADMIN" | "INSTRUCTOR";
+  admin: "ADMIN" | "INSTRUCTOR";
+  role?: UserRole;
   currentProgramId?: number;
   hasCourses?: boolean;
   hasSection?: boolean;
@@ -17,7 +19,7 @@ export interface User {
 export interface ProgramAccess {
   programId: number;
   isAdmin: boolean;
-  role: "ADMIN" | "INSTRUCTOR";
+  admin: "ADMIN" | "INSTRUCTOR";
 }
 
 type Theme = 'light' | 'dark'
@@ -56,11 +58,14 @@ export const useUserStore = defineStore('user', () => {
   // GETTERS
   // -------------------------
   const isLoggedIn = computed(() => !!authToken.value && !!user.value);
-  const isAdmin = computed(() => user.value?.role?.toUpperCase() === "ADMIN");
+  const isAdmin = computed(() => user.value?.admin?.toUpperCase() === "ADMIN");
   const isInstructor = computed(() => {
-    const role = user.value?.role?.toUpperCase();
-    return user.value?.hasCourses === true || role === "INSTRUCTOR" || role === "ADMIN";
+    const admin = user.value?.admin?.toUpperCase();
+    return user.value?.hasCourses === true || admin === "INSTRUCTOR" || admin === "ADMIN";
   });
+
+  const isObserver = computed(() => user.value?.role === UserRole.OBSERVER);
+  const isSuper = computed(() => user.value?.role === UserRole.SUPER);
 
   const userId = computed(() => user.value?.id ?? 0);
 
@@ -151,7 +156,7 @@ export const useUserStore = defineStore('user', () => {
       authToken.value = data.token
       currentProgramId.value = data.programId
       if (user.value) {
-        user.value.role = data.role
+        user.value.admin = data.admin
       }
       // Reset semester
       localStorage.removeItem("currentSemesterId");
@@ -277,6 +282,8 @@ export const useUserStore = defineStore('user', () => {
     isLoggedIn,
     isAdmin,
     isInstructor,
+    isObserver,
+    isSuper,
     userId,
     userFullName,
 
