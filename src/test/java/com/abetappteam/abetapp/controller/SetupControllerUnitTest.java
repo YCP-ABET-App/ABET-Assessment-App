@@ -4,6 +4,7 @@ import com.abetappteam.abetapp.config.TestSecurityConfig;
 import com.abetappteam.abetapp.dto.ProgramDTO;
 import com.abetappteam.abetapp.dto.UsersDTO;
 import com.abetappteam.abetapp.entity.Program;
+import com.abetappteam.abetapp.entity.UserRole;
 import com.abetappteam.abetapp.entity.Users;
 import com.abetappteam.abetapp.repository.UsersRepository;
 import com.abetappteam.abetapp.security.JwtUtil;
@@ -60,7 +61,7 @@ class SetupControllerUnitTest {
     void setup_whenAlreadyCompleted_returns403() throws Exception {
         when(usersRepository.count()).thenReturn(1L);
 
-        UsersDTO dto = new UsersDTO("admin@example.com", "password123", "Admin", "User", null, true);
+        UsersDTO dto = new UsersDTO("admin@example.com", "password123", "Admin", "User", null, UserRole.SUPER, true);
 
         mockMvc.perform(post("/api/setup")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -87,7 +88,7 @@ class SetupControllerUnitTest {
         when(jwtUtil.generateToken(eq(1L), eq("admin@example.com"), eq("ADMIN"), eq(10L)))
                 .thenReturn("fake-jwt");
 
-        UsersDTO dto = new UsersDTO("admin@example.com", "password123", "Admin", "User", null, true);
+        UsersDTO dto = new UsersDTO("admin@example.com", "password123", "Admin", "User", null, UserRole.SUPER, true);
 
         mockMvc.perform(post("/api/setup")
                         .contentType(MediaType.APPLICATION_JSON)
