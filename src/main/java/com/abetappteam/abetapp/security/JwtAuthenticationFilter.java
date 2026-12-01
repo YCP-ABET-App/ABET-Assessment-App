@@ -42,7 +42,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             final String jwt = authHeader.substring(7);
             final String email = jwtUtil.extractEmail(jwt);
-            final String role = jwtUtil.extractRole(jwt);  // IMPORTANT: role from token
+            final String admin = jwtUtil.extractAdmin(jwt);  // IMPORTANT: role from token
             final Long userId = jwtUtil.extractUserId(jwt);
 
             // If no authentication exists yet
@@ -53,7 +53,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 if (user != null && jwtUtil.isTokenValid(jwt, email)) {
 
                     // Use ROLE_ prefix, and use the role from the JWT
-                    var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + role));
+                    var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + admin));
 
                     var authToken = new UsernamePasswordAuthenticationToken(
                             user,

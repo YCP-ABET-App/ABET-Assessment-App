@@ -3,9 +3,8 @@
 
     <!-- MAIN LINE -->
     <div class="measure-main">
-      <router-link v-if="measure.measureId" :to="{ name: 'FCAR', params: { measure_id: measure.measureId } }" class="fcar-link">
-        <span class="measure-description">{{ measure.description }}</span>
-      </router-link>
+      <!-- Plain text: the summary report does not link into the FCAR view/edit page -->
+      <span class="measure-description">{{ measure.description }}</span>
 
       <div class="measure-status-group">
         <span class="measure-status" :class="statusClass">
@@ -209,15 +208,6 @@ function emitUpdate() {
 
 .action-input::placeholder {
   color: #6b7280;
-}
-
-.fcar-link{
-  text-decoration: none;
-  color: white;
-}
-
-.fcar-link:hover{
-  color: green;
 }
 
 .status-met-comfortably { color: var(--color-success-dark); }

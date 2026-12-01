@@ -42,7 +42,7 @@
             </p>
             <p class="instructor-meta">
               {{ instructor.sectionCount }} section{{ instructor.sectionCount !== 1 ? 's' : '' }}
-              <span v-if="instructor.role === 'ADMIN'" class="role-badge">Admin</span>
+              <span v-if="instructor.admin === 'ADMIN'" class="role-badge">Admin</span>
             </p>
           </div>
         </div>
@@ -220,10 +220,10 @@
 
               <div class="info-row">
                 <div class="info-field">
-                  <span class="field-label">Role</span>
+                  <span class="field-label">Access</span>
                   <span class="field-value">
-                    <span :class="['role-badge-display', selectedInstructor.role.toLowerCase()]">
-                      {{ selectedInstructor.role }}
+                    <span :class="['role-badge-display', selectedInstructor.admin.toLowerCase()]">
+                      {{ selectedInstructor.admin }}
                     </span>
                   </span>
                 </div>
@@ -267,10 +267,10 @@
             </div>
 
             <div class="form-group">
-              <label>Role</label>
+              <label>Access</label>
               <BaseSelect
-                v-model="editForm.role"
-                :options="roleOptions"
+                v-model="editForm.admin"
+                :options="adminOptions"
               />
             </div>
 
@@ -472,7 +472,7 @@ interface Instructor {
   lastName: string;
   email: string;
 
-  role: "ADMIN" | "INSTRUCTOR";
+  admin: "ADMIN" | "INSTRUCTOR";
 
   sectionCount: number;
   sections: Section[];
@@ -489,7 +489,7 @@ interface EditForm {
   firstName: string;
   lastName: string;
   email: string;
-  role: "ADMIN" | "INSTRUCTOR";
+  admin: "ADMIN" | "INSTRUCTOR";
 }
 
 interface EditErrors {
@@ -525,11 +525,11 @@ const editForm = reactive<EditForm>({
   firstName: "",
   lastName: "",
   email: "",
-  role: "INSTRUCTOR"
+  admin: "INSTRUCTOR"
 });
 const editErrors = reactive<EditErrors>({});
 
-const roleOptions = [
+const adminOptions = [
   { value: "INSTRUCTOR", label: "Instructor" },
   { value: "ADMIN", label: "Admin" }
 ];
@@ -613,7 +613,7 @@ async function loadProgramInstructors() {
             firstName: user.firstName,
             lastName: user.lastName,
             email: user.email,
-            role: pu.adminStatus ? "ADMIN" : "INSTRUCTOR",
+            admin: pu.adminStatus ? "ADMIN" : "INSTRUCTOR",
             sectionCount: formattedSections.length,
             sections: formattedSections
           };
@@ -710,7 +710,7 @@ function startEditingInfo() {
   editForm.firstName = selectedInstructor.value.firstName;
   editForm.lastName = selectedInstructor.value.lastName;
   editForm.email = selectedInstructor.value.email;
-  editForm.role = selectedInstructor.value.role;
+  editForm.admin = selectedInstructor.value.admin;
 
   Object.keys(editErrors).forEach(key => delete editErrors[key as keyof EditErrors]);
   isEditingInfo.value = true;
@@ -760,8 +760,8 @@ async function saveInstructorInfo() {
       email: editForm.email
     });
 
-    // Update program user role (admin status)
-    const adminStatus = editForm.role === "ADMIN";
+    // Update program user admin status
+    const adminStatus = editForm.admin === "ADMIN";
     await api.put(`/program/${props.programId}/users/${selectedInstructor.value.programUserId}`, {
       adminStatus
     });
@@ -770,7 +770,7 @@ async function saveInstructorInfo() {
     selectedInstructor.value.firstName = editForm.firstName;
     selectedInstructor.value.lastName = editForm.lastName;
     selectedInstructor.value.email = editForm.email;
-    selectedInstructor.value.role = editForm.role;
+    selectedInstructor.value.admin = editForm.admin;
 
     // Update in instructors list
     const instructorIndex = instructors.value.findIndex(

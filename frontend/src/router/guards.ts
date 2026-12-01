@@ -19,6 +19,23 @@ export async function authGuard(
   const requiresMatchingInstructorId = to.meta.requiresMatchingInstructorId
   const requiresSectionAccess = to.meta.requiresSectionAccess
 
+  // SUPER users (users.role) only ever see the super admin dashboard.
+  // Logging out clears the store first, so the login pages work again afterwards.
+  if (userStore.isLoggedIn && userStore.isSuper) {
+    if (to.name === 'SuperAdmin') {
+      next()
+    } else {
+      next({ name: 'SuperAdmin' })
+    }
+    return
+  }
+
+  // ...and nobody else can open it
+  if (to.meta.requiresSuperAdmin && userStore.isLoggedIn && !userStore.isSuper) {
+    next({ name: 'Home' })
+    return
+  }
+
   // Allow institution login page for all users
   if (to.name === 'Institution Log In') {
     next()

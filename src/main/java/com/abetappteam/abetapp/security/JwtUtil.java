@@ -1,5 +1,6 @@
 package com.abetappteam.abetapp.security;
 
+import com.abetappteam.abetapp.entity.UserRole;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,11 +30,12 @@ public class JwtUtil {
         return Keys.hmacShaKeyFor(secret.getBytes());
     }
 
-    public String generateToken(Long userId, String email, String role, Long programId) {
+    public String generateToken(Long userId, String email, String admin, UserRole role,  Long programId) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("userId", userId);
         claims.put("email", email);
         claims.put("role", role);
+        claims.put("admin", admin);
         claims.put("programId", programId); // Include program context
 
         return Jwts.builder()
@@ -65,8 +67,8 @@ public class JwtUtil {
         return extractClaims(token).get("userId", Long.class);
     }
 
-    public String extractRole(String token) {
-        return extractClaims(token).get("role", String.class);
+    public String extractAdmin(String token) {
+        return extractClaims(token).get("admin", String.class);
     }
 
     public boolean isTokenValid(String token, String email) {

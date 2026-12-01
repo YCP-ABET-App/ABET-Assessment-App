@@ -13,7 +13,7 @@ const props = defineProps({
 
 const emit = defineEmits(["logout"])
 
-const { currentProgramId } = storeToRefs(useUserStore())
+const { currentProgramId, isSuper } = storeToRefs(useUserStore())
 
 const scheduleEntryPath = computed(() =>
   currentProgramId.value ? `/${currentProgramId.value}/schedule-entry` : null
@@ -27,13 +27,14 @@ const scheduleEntryPath = computed(() =>
 
 <div class="navbar-links">
         <router-link
-          :to="loggedIn ? '/dashboard' : '/institution-login'"
+          :to="!loggedIn ? '/institution-login' : isSuper ? '/super-admin' : '/dashboard'"
           class="nav_button"
         >
           Home
         </router-link>
 
-        <template v-if="loggedIn">
+        <!-- SUPER users only get Home (-> super admin dashboard) and Log Out -->
+        <template v-if="loggedIn && !isSuper">
 
         <template v-if="isAdmin && isInstructor">
           <div class="nav-divider"></div>
