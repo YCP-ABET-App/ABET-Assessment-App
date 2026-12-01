@@ -196,7 +196,7 @@ async function createNewProgram(){
           <div class="item">
             <span class="label">Role:</span>
             <span class="status-badge role-badge">
-              {{ userStore.user?.role === "ADMIN" ? "Admin" : "Instructor" }}
+              {{ userStore.isAdmin ? "Admin" : "Instructor" }}
             </span>
           </div>
 

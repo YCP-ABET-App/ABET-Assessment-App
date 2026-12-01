@@ -16,7 +16,8 @@ interface ProgramUser {
   id: number;
   userId: number;
   programId: number;
-  role: string;
+  isAdmin?: boolean;
+  adminStatus?: boolean;
 }
 
 interface InstructorDashboardSection {
