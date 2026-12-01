@@ -8,6 +8,7 @@ const props = defineProps({
   username: String,
   isInstructor: Boolean,
   isAdmin: Boolean,
+  isSuper: Boolean,
   isObserver: Boolean,
   isInstitutionLoginPage: Boolean,
 })
@@ -51,6 +52,11 @@ const scheduleEntryPath = computed(() =>
           >
             Schedule
           </router-link>
+        </template>
+
+        <template v-if="isSuper">
+          <div class="nav-divider"></div>
+          <router-link to="/super-admin" class="nav_button">Super Admin</router-link>
         </template>
 
           <template v-if="!props.isObserver">

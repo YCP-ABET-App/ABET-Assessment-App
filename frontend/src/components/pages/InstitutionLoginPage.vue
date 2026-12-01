@@ -1,59 +1,49 @@
 <script lang="ts" setup>
-import { ref } from 'vue'
-import { BaseButton, BaseCard, BaseInput } from "@/components/ui"
+import { ref, onMounted } from 'vue'
+import { BaseButton, BaseCard } from "@/components/ui"
 import { useRouter } from 'vue-router'
 import { useToast } from "@/composables/use-toast.ts"
 import api from "@/api"
 
 const router = useRouter()
 const institutionId = ref('')
+const institutions = ref<{ id: number; name: string }[]>([])
 const isLoading = ref(false)
 const { success, error: showError } = useToast()
 
+onMounted(async () => {
+  try {
+    const { data } = await api.get('/institution/public')
+    institutions.value = data
+  } catch {
+    showError('Could not load institutions', 'Error')
+  }
+})
+
 async function handleInstitutionSubmit() {
-  if (!institutionId.value.trim()) {
-    showError('Institution ID is required', 'Validation Error')
+  if (!institutionId.value) {
+    showError('Please select an institution', 'Validation Error')
     return
   }
 
   isLoading.value = true
-
-  console.log('Submitting institution ID:', institutionId.value.trim());
-
   try {
-    // Call the institution login endpoint
     const response = await api.post('/institution/login', null, {
-      params: {
-        institutionId: institutionId.value.trim()
-      }
+      params: { institutionId: institutionId.value }
     })
 
-    console.log(response)
-
-    if (response.data && response.data.data) {
-      console.log(response.data)
-      // Store the institution ID in localStorage for use during login/signup
-      localStorage.setItem('selectedInstitutionId', institutionId.value.trim())
-
+    if (response.data?.data) {
+      localStorage.setItem('selectedInstitutionId', institutionId.value)
       success('Institution verified successfully', 'Welcome')
-
-      // Redirect to login page
       await router.push('/login')
     } else {
-      showError('Invalid institution ID', 'Verification Failed')
+      showError('Invalid institution', 'Verification Failed')
     }
   } catch (err: any) {
-    const errorMessage = err?.response?.data?.message || 'Failed to validate institution ID'
+    const errorMessage = err?.response?.data?.message || 'Failed to validate institution'
     showError(errorMessage, 'Error')
   } finally {
     isLoading.value = false
-  }
-}
-
-// Allow Enter key to submit
-function handleKeyUp(event: KeyboardEvent) {
-  if (event.key === 'Enter' && institutionId.value.trim()) {
-    handleInstitutionSubmit()
   }
 }
 </script>
@@ -62,19 +52,21 @@ function handleKeyUp(event: KeyboardEvent) {
   <div class="institution-login">
     <BaseCard class="institution-card" title="Welcome to ABET Assessment">
       <p class="intro-text">
-        Please enter your institution ID to continue.
+        Please select your institution to continue.
       </p>
 
       <div>
-        <BaseInput
+        <select
           id="institution_id"
           class="institution-input"
           v-model="institutionId"
-          placeholder="Institution ID"
           :disabled="isLoading"
-          @keyup="handleKeyUp"
-          autofocus
-        />
+        >
+          <option value="" disabled>Select an institution</option>
+          <option v-for="i in institutions" :key="i.id" :value="i.id">
+            {{ i.name }}
+          </option>
+        </select>
 
         <BaseButton
           id="submit"
@@ -88,9 +80,8 @@ function handleKeyUp(event: KeyboardEvent) {
       </div>
 
       <p class="tooltip">
-        Don't have an institution ID? Contact your administrator.
+        Don't see your institution? Contact your administrator.
       </p>
-      
     </BaseCard>
   </div>
 </template>
@@ -115,13 +106,14 @@ function handleKeyUp(event: KeyboardEvent) {
 }
 
 .institution-input {
+  width: 100%;
   margin-bottom: var(--spacing-md);
+  padding: var(--spacing-sm);
+  font-size: inherit;
 }
 
 .submit-button {
   width: 100%;
   margin-bottom: var(--spacing-md);
 }
-
-
 </style>

@@ -13,6 +13,16 @@ VALUES
     ('dean.zeller@university.edu', '$2a$10$k3ohvw57L0aMryaJpFAet.hfSjsWiXalzsVouNQGdsfI48uCjgIEa', 'Dean', 'Zeller', 'Dr.'),
     ('admin@university.edu', '$2a$10$NyeKnPTpI8OxJmYnCHanceO/hPFw8lfk/ZQFWBqq7rB.cl9H6vwwq', 'System', 'Administrator', NULL);
 
+
+-----------------------------------------
+-- INSTITUTION
+-----------------------------------------
+INSERT INTO institution (id, institution_name, color, logo, version, deleted)
+VALUES (1, 'York College of Pennsylvania', NULL, NULL, 0, FALSE);
+
+
+
+
 ------------------------------------------------------------
 -- PROGRAMS
 ------------------------------------------------------------

@@ -18,6 +18,12 @@ VALUES
     ('mary.johnson@university.edu', '$2a$10$KDnOVLySED6QBMxggn3g4OkqZQ.zjX8L4pL4keouAKPnBDjvGXFKW', 'Mary', 'Johnson', 'Dr.'),
     ('rickardo.wade@university.edu', '$2a$10$KDnOVLySED6QBMxggn3g4OkqZQ.zjX8L4pL4keouAKPnBDjvGXFKW', 'Rickardo', 'Wade', 'Prof.');
 
+-----------------------------------------
+-- INSTITUTION
+-----------------------------------------
+INSERT INTO institution (id, institution_name, color, logo, version, deleted)
+VALUES (1, 'York College of Pennsylvania', NULL, NULL, 0, FALSE);
+
 -- ------------------------------------------------------------
 -- PROGRAMS (2 programs)
 -- ------------------------------------------------------------

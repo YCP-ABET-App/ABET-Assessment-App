@@ -47,7 +47,7 @@ async function signUp() {
     userStore.loadFromStorage()
 
     success("Account created", "Welcome")
-    await router.push("/dashboard")
+    await router.push("/super-admin")
   } catch (err: any) {
     const msg = err?.response?.data?.error || err?.response?.data?.message || "Setup failed"
     showError(msg, "Setup Failed")

@@ -6,6 +6,9 @@ import com.abetappteam.abetapp.entity.Program;
 import com.abetappteam.abetapp.entity.UserRole;
 import com.abetappteam.abetapp.entity.Users;
 import com.abetappteam.abetapp.repository.UsersRepository;
+import com.abetappteam.abetapp.dto.InstitutionDTO;
+import com.abetappteam.abetapp.entity.Institution;
+import com.abetappteam.abetapp.service.InstitutionService;
 import com.abetappteam.abetapp.security.JwtUtil;
 import com.abetappteam.abetapp.service.ProgramService;
 import com.abetappteam.abetapp.service.UsersService;
@@ -19,6 +22,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/setup")
 public class SetupController {
+    @Autowired
+    private InstitutionService institutionService;
 
     @Autowired
     private UsersRepository usersRepository;
@@ -50,8 +55,12 @@ public class SetupController {
         dto.setRole(UserRole.SUPER);
         Users user = usersService.create(dto);
 
+        // Create a default institution
+        InstitutionDTO instDto = new InstitutionDTO("Default Institution", null, null);
+        Institution institution = institutionService.create(instDto);
+
         // Create a default program and make this user an admin
-        ProgramDTO programDto = new ProgramDTO("Default Program", "Default Institution", true);
+        ProgramDTO programDto = new ProgramDTO("Default Program", institution.getName(), true);
         Program program = programService.create(programDto);
         programService.addUserToProgram(user.getId(), program.getId(), true);
 

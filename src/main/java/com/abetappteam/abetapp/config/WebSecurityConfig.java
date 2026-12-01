@@ -50,6 +50,7 @@ public class WebSecurityConfig {
                                 "/api/users/login",
                                 "/api/users/signup",
                                 "/api/institution/login",
+                                "/api/institution/public",
                                 "/api/auth/recovery/send",
                                 "/api/auth/recovery/reset",
                                 "/api/setup/status",

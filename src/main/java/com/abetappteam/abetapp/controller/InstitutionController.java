@@ -11,6 +11,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/institution")
@@ -18,6 +21,19 @@ public class InstitutionController extends BaseController {
 
     @Autowired
     private InstitutionService institutionService;
+
+    @GetMapping("/public")
+    public ResponseEntity<List<Map<String, Object>>> listPublic() {
+        List<Map<String, Object>> list = institutionService.findAll().stream()
+            .map(i -> {
+                Map<String, Object> m = new HashMap<>();
+                m.put("id", i.getId());
+                m.put("name", i.getName());
+                return m;
+            })
+            .toList();
+        return ResponseEntity.ok(list);
+    }
 
     @GetMapping
     public ResponseEntity<PagedResponse<Institution>> getAllInstitutions(

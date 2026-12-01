@@ -33,6 +33,7 @@ function handleLogout() {
         :is-admin="userStore.isAdmin"
         :is-instructor="userStore.isInstructor"
         :is-observer="userStore.isObserver"
+        :is-super="userStore.isSuper"
         :is-institution-login-page="isInstitutionLoginPage"
         @logout="handleLogout"
       />
