@@ -69,10 +69,10 @@
       </div>
 
       <div class="form-group">
-        <label class="label">System Role</label>
-        <select v-model="form.role" class="input select-input">
-          <option value="INSTRUCTOR">Instructor</option>
-          <option value="ADMIN">Admin</option>
+        <label class="label">Program Role</label>
+        <select v-model="form.isProgramAdmin" class="input select-input">
+          <option :value="false">Instructor</option>
+          <option :value="true">Program Admin</option>
         </select>
       </div>
 
@@ -118,7 +118,7 @@ const form = reactive({
   name_last: '',
   email: '',
   password_hash: '',
-  role: 'INSTRUCTOR' as 'ADMIN' | 'INSTRUCTOR'
+  isProgramAdmin: false
 });
 
 const errors = reactive({
@@ -173,7 +173,10 @@ async function submitForm() {
       lastName: form.name_last.trim(),
       email: form.email.trim().toLowerCase(),
       passwordHash: form.password_hash,
-      title: form.name_title.trim()
+      // Optional; backend rejects "" (@Size min = 1), so send null when blank
+      title: form.name_title.trim() || null,
+      // Users created here are always instructors; program admin lives on program_user
+      role: 'INSTRUCTOR'
     };
 
     const userRes = await api.post('/users', userPayload);
@@ -186,7 +189,7 @@ async function submitForm() {
 
     await api.post(`/program/${props.programId}/users`, {
       userId: newUserId,
-      isAdmin: form.role === 'ADMIN'
+      isAdmin: form.isProgramAdmin
     });
 
     toast.success("Instructor added successfully!");

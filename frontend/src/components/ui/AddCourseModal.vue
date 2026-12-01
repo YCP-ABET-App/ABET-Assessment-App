@@ -3,8 +3,20 @@ import { useScheduleModals } from '@/composables/useScheduleModals';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import { SEMESTER_CHOICES } from '@/types/schedule';
 import NewCourseModal from '@/components/NewCourseModal.vue';
+import { computed } from 'vue';
+import { parseCourseCode } from '@/utils/scheduleValidation';
 
 const store = useScheduleStore();
+
+// Prefixes from existing catalog course codes, for NewCourseModal's prefix suggestions
+const existingPrefixes = computed(() => {
+  const prefixes = new Set<string>();
+  for (const code of store.courses) {
+    const parsed = parseCourseCode(code);
+    if (parsed.ok) prefixes.add(parsed.course.prefix);
+  }
+  return [...prefixes].sort();
+});
 const {
   activeTargetCell, addStep, searchQuery, courseFormError, filteredCourses, canCreateFromQuery,
   isTbdTarget, outcomePis, chosenCourse, showNewCourseModal, savingCourse, chosenSemester, chosenPis,
@@ -127,6 +139,7 @@ const {
       <!-- Shared "Add New Course" popup (same UI as the course catalog / dashboard) -->
       <NewCourseModal
         :is-open="showNewCourseModal"
+        :prefixes="existingPrefixes"
         @close="closeNewCourseModal"
         @submitted="handleNewCourseSubmitted"
       />

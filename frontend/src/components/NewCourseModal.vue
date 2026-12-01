@@ -19,11 +19,19 @@
       <div class="form-group">
         <label class="label">Course Code <span class="required">*</span></label>
         <div class="course-code-row">
-          <select v-model="codePrefix" class="input prefix-select">
-            <option v-for="code in prefixes" :key="code" :value="code">
-              {{ code }}
-            </option>
-          </select>
+          <input
+            v-model="codePrefix"
+            type="text"
+            list="course-prefix-options"
+            class="input prefix-input"
+            placeholder="CS"
+            maxlength="10"
+            autocomplete="off"
+            required
+          />
+          <datalist id="course-prefix-options">
+            <option v-for="code in prefixes" :key="code" :value="code" />
+          </datalist>
           <input
             v-model="codeSuffix"
             type="text"
@@ -32,6 +40,7 @@
             required
           />
         </div>
+        <p v-if="isNewPrefix" class="hint">"{{ normalizedPrefix }}" is a new prefix.</p>
       </div>
 
       <div class="form-group">
@@ -66,16 +75,27 @@
 import { ref, computed } from "vue";
 import BaseModal from "@/components/ui/BaseModal.vue";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   isOpen: boolean;
-}>();
+  /** Prefixes parsed from existing catalog course codes (CS, MAT, ...). */
+  prefixes?: string[];
+}>(), {
+  prefixes: () => []
+});
 
 const emit = defineEmits(["close", "submitted"]);
 
-
-const prefixes = ["N/A", "ECE", "ME", "CS", "CVE", "EGR"];
-const codePrefix = ref("N/A");
+const codePrefix = ref("");
 const codeSuffix = ref("");
+
+// Letters only, uppercase, so "cs" / "CS " / "C.S." all become "CS"
+const normalizedPrefix = computed(() =>
+  codePrefix.value.replace(/[^A-Za-z]/g, "").toUpperCase()
+);
+
+const isNewPrefix = computed(
+  () => normalizedPrefix.value.length > 0 && !props.prefixes.includes(normalizedPrefix.value)
+);
 const errorMessage = ref("");
 
 const formData = ref({
@@ -88,13 +108,13 @@ const isFormValid = computed(() => {
   return (
     formData.value.courseName.trim().length > 0 &&
     codeSuffix.value.trim().length > 0 &&
-    codePrefix.value !== "N/A"
+    normalizedPrefix.value.length > 0
   );
 });
 
 function handleClose() {
   formData.value = { courseName: "", courseDescription: "" };
-  codePrefix.value = "N/A"; // Reset to N/A
+  codePrefix.value = "";
   codeSuffix.value = "";
   errorMessage.value = "";
   emit("close");
@@ -102,11 +122,11 @@ function handleClose() {
 
 function submitForm() {
   if (!isFormValid.value) {
-    errorMessage.value = "Please select a valid Course Prefix and fill in all fields.";
+    errorMessage.value = "Please enter a course prefix and fill in all fields.";
     return;
   }
 
-  const fullCourseCode = `${codePrefix.value} ${codeSuffix.value.trim()}`;
+  const fullCourseCode = `${normalizedPrefix.value} ${codeSuffix.value.trim()}`;
   emit("submitted", {
     ...formData.value,
     courseCode: fullCourseCode
@@ -172,8 +192,14 @@ function submitForm() {
   border-color: var(--color-primary);
 }
 
-.prefix-select {
-  cursor: pointer;
+.prefix-input {
+  text-transform: uppercase;
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
 }
 
 .form-actions-footer {

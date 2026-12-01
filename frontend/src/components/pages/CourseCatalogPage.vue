@@ -60,17 +60,19 @@ function parseCourseCode(code: string) {
   };
 }
 
-const prefixOptions = computed(() => {
+const existingPrefixes = computed(() => {
   const prefixes = new Set<string>();
   for (const course of courses.value) {
     const { prefix } = parseCourseCode(course.courseCode);
     if (prefix) prefixes.add(prefix);
   }
-  return [
-    { label: 'All prefixes', value: '' },
-    ...[...prefixes].sort().map((prefix) => ({ label: prefix, value: prefix }))
-  ];
+  return [...prefixes].sort();
 });
+
+const prefixOptions = computed(() => [
+  { label: 'All prefixes', value: '' },
+  ...existingPrefixes.value.map((prefix) => ({ label: prefix, value: prefix }))
+]);
 
 const levelOptions = [
   { label: 'All levels', value: '' },
@@ -278,12 +280,14 @@ onMounted(loadCatalog);
 
     <NewCourseModal
       :is-open="isNewCourseModalOpen"
+      :prefixes="existingPrefixes"
       @close="isNewCourseModalOpen = false"
       @submitted="saveNewCourse"
     />
 
     <CourseEditorModal
       :course="editingCourse"
+      :prefixes="existingPrefixes"
       @close="editingCourse = null"
       @saved="loadCatalog"
     />

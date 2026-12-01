@@ -19,11 +19,19 @@
         <div class="form-group">
           <label class="label">Course Code</label>
           <div class="course-code-row">
-            <BaseSelect
+            <input
               v-model="selectedPrefix"
-              :options="prefixOptions"
-              class="prefix-select"
+              type="text"
+              list="course-prefix-options-edit"
+              class="input prefix-input"
+              placeholder="CS"
+              maxlength="10"
+              autocomplete="off"
+              required
             />
+            <datalist id="course-prefix-options-edit">
+              <option v-for="code in prefixes" :key="code" :value="code" />
+            </datalist>
             <input
               v-model="courseNumber"
               class="input number-input"
@@ -31,6 +39,7 @@
               required
             />
           </div>
+          <p v-if="isNewPrefix" class="hint">"{{ normalizedPrefix }}" is a new prefix.</p>
         </div>
 
         <div class="form-group">
@@ -136,11 +145,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import api from "@/api";
 import BaseModal from "@/components/ui/BaseModal.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
-import BaseSelect from "@/components/ui/BaseSelect.vue";
 
 interface Course {
   id: number;
@@ -150,9 +158,13 @@ interface Course {
   isActive: boolean;
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   course: Course | null;
-}>();
+  /** Prefixes parsed from existing catalog course codes (CS, MAT, ...). */
+  prefixes?: string[];
+}>(), {
+  prefixes: () => []
+});
 
 const emit = defineEmits(["close", "saved"]);
 
@@ -168,13 +180,14 @@ const showConfirmChoice = ref(false);
 const confirmingMode = ref(false);
 const pendingIsNew = ref(false);
 
-const prefixOptions = [
-  { value: "EGR ", label: "EGR" },
-  { value: "ECE ", label: "ECE" },
-  { value: "CS ", label: "CS" },
-  { value: "ME ", label: "ME" },
-  { value: "CVE ", label: "CVE" }
-];
+// Letters only, uppercase, so "cs" / "CS " / "C.S." all become "CS"
+const normalizedPrefix = computed(() =>
+  selectedPrefix.value.replace(/[^A-Za-z]/g, "").toUpperCase()
+);
+
+const isNewPrefix = computed(
+  () => normalizedPrefix.value.length > 0 && !props.prefixes.includes(normalizedPrefix.value)
+);
 
 watch(
   () => props.course,
@@ -185,14 +198,16 @@ watch(
     }
 
     error.value = null;
-    const firstSpaceIndex = newCourse.courseCode.indexOf(" ");
+    // Split "CS 101", "CS101" or "CS-101" into prefix + number
+    const code = String(newCourse.courseCode ?? "").trim();
+    const match = code.match(/^([A-Za-z]+)\s*-?\s*(.*)$/);
 
-    if (firstSpaceIndex !== -1) {
-      selectedPrefix.value = newCourse.courseCode.substring(0, firstSpaceIndex + 1);
-      courseNumber.value = newCourse.courseCode.substring(firstSpaceIndex + 1);
+    if (match) {
+      selectedPrefix.value = match[1].toUpperCase();
+      courseNumber.value = match[2].trim();
     } else {
       selectedPrefix.value = "";
-      courseNumber.value = newCourse.courseCode;
+      courseNumber.value = code;
     }
 
     courseName.value = newCourse.courseName;
@@ -210,7 +225,7 @@ function resetUIState() {
 }
 
 function handleInitialSave() {
-  if (!selectedPrefix.value || !courseNumber.value || !courseName.value) {
+  if (!normalizedPrefix.value || !courseNumber.value.trim() || !courseName.value.trim()) {
     error.value = "Please fill in all required fields.";
     return;
   }
@@ -239,7 +254,7 @@ async function executeSave() {
   error.value = null;
 
   try {
-    const fullCourseCode = `${selectedPrefix.value}${courseNumber.value}`.trim();
+    const fullCourseCode = `${normalizedPrefix.value} ${courseNumber.value.trim()}`;
     const payload = {
       courseCode: fullCourseCode,
       courseName: courseName.value,
@@ -295,8 +310,16 @@ async function executeSave() {
   gap: 0.75rem;
 }
 
-.prefix-select {
+.input.prefix-input {
   width: 130px;
+  flex: 0 0 130px;
+  text-transform: uppercase;
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
 }
 
 .number-input {
