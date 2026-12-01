@@ -92,7 +92,7 @@ function handleCancel() {
           <p v-if="shownError('definition')" class="field-error">{{ shownError('definition') }}</p>
         </div>
 
-        <div class="rubric-heading">Rubric Criteria</div>
+        <div class="rubric-heading">Rubric Criteria (Optional)</div>
 
         <div class="form-group" :class="{ invalid: shownError('below') }">
           <label>Below Expectations</label>
@@ -101,7 +101,7 @@ function handleCancel() {
             rows="2"
             :maxlength="TEXT_LIMITS.rubric.max"
             :readonly="!canWrite"
-            placeholder="Criteria for below expectations..."
+            placeholder="Optional - Criteria for below expectations..."
           ></textarea>
           <p v-if="shownError('below')" class="field-error">{{ shownError('below') }}</p>
         </div>
@@ -113,7 +113,7 @@ function handleCancel() {
             rows="2"
             :maxlength="TEXT_LIMITS.rubric.max"
             :readonly="!canWrite"
-            placeholder="Criteria for meeting expectations..."
+            placeholder="Optional - Criteria for meeting expectations..."
           ></textarea>
           <p v-if="shownError('met')" class="field-error">{{ shownError('met') }}</p>
         </div>
@@ -125,7 +125,7 @@ function handleCancel() {
             rows="2"
             :maxlength="TEXT_LIMITS.rubric.max"
             :readonly="!canWrite"
-            placeholder="Criteria for exceeding expectations..."
+            placeholder="Optional - Criteria for exceeding expectations..."
           ></textarea>
           <p v-if="shownError('exceeds')" class="field-error">{{ shownError('exceeds') }}</p>
         </div>
@@ -169,10 +169,11 @@ function handleCancel() {
         <button
           v-if="canWrite && saveStep !== 'edit'"
           class="btn-save"
+          type="button"
           :disabled="savingRubric"
           @click="saveRubric"
         >
-          {{ savingRubric ? 'Saving...' : 'Save' }}
+          {{ savingRubric ? 'Saving...' : (saveStep === 'warn' ? warningCopy.confirm : 'Save') }}
         </button>
       </div>
     </div>

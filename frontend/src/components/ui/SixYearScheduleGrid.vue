@@ -21,7 +21,7 @@ function matches(course: string) {
 <template>
   <section class="mapping-section">
     <div class="section-header">
-      <h2>Outcome to Course Schedule Mapping</h2>
+      <h2>6 Year Outcome to Course Schedule Mapping</h2>
       <input
         type="text"
         v-model="store.highlightQuery"
