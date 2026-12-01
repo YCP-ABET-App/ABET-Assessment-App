@@ -4,7 +4,6 @@ import { storeToRefs } from "pinia";
 import { useUserStore } from "@/stores/user-store";
 import { useRouter } from "vue-router";
 
-
 import CourseListing from "@/components/CourseListing.vue";
 import ProgramInstructorsPage from "@/components/pages/ProgramInstructorsPage.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -40,13 +39,14 @@ function navigateToMultiYearReport() {
   }
 }
 
-function navigateToScheduleEntry() {
-  if (!currentProgramId.value) {
-    console.error("No program selected!");
-    // You can add validation/toast notification here later
-    return;
+function navigateToCombinedReport() {
+  if (currentProgramId.value) {
+    router.push(`/${currentProgramId.value}/summary-report`);
   }
-  router.push(`/${currentProgramId.value}/schedule-entry`);
+}
+
+function navigateToCourseCatalog() {
+  router.push('/course-catalog');
 }
 
 </script>
@@ -56,6 +56,9 @@ function navigateToScheduleEntry() {
     <NavBar
       :logged-in="isLoggedIn"
       :username="displayName"
+      :is-admin="userStore.isAdmin"
+      :is-instructor="userStore.isInstructor"
+      :is-observer="userStore.isObserver"
       @logout="handleLogout"
     />
 
@@ -63,6 +66,9 @@ function navigateToScheduleEntry() {
       <section v-if="currentProgramId && currentSemesterId" class="admin-dashboard">
         <header>
           <h1>Administrator Dashboard</h1>
+          <p v-if="userStore.isObserver" class="observer-banner">
+            Observer mode — you can view all programs and courses. Changes are disabled.
+          </p>
         </header>
 
         <CourseListing
@@ -79,18 +85,14 @@ function navigateToScheduleEntry() {
         <hr class="divider" />
 
         <div class="actions">
-          <BaseButton @click="navigateToSummary">
-            View 1-Year Summary Report
-          </BaseButton>
-          <BaseButton @click="navigateToMultiYearReport">
-            View Multi-Year Summary Report
-          </BaseButton>
           <BaseButton
-            @click="navigateToScheduleEntry"
+            @click="navigateToCombinedReport"
             variant="primary"
-            class="ml-2"
           >
-            Schedule Entry
+            Generate Summary Report
+          </BaseButton>
+          <BaseButton @click="navigateToCourseCatalog">
+            Course Catalog
           </BaseButton>
         </div>
       </section>
@@ -127,8 +129,14 @@ function navigateToScheduleEntry() {
 header h1 {
   font-size: 2rem;
   font-weight: 700;
-  margin-bottom: 2rem;
+  margin-bottom: 0.5rem;
   color: var(--color-text-primary);
+}
+
+.observer-banner {
+  margin-bottom: 2rem;
+  color: var(--color-text-secondary);
+  font-size: 0.95rem;
 }
 
 .divider {

@@ -79,13 +79,19 @@ class SetupControllerUnitTest {
         created.setEmail("admin@example.com");
         created.setFirstName("Admin");
         created.setLastName("User");
+        created.setRole(UserRole.SUPER);
 
         Program program = new Program();
         program.setId(10L);
 
         when(usersService.create(any(UsersDTO.class))).thenReturn(created);
         when(programService.create(any(ProgramDTO.class))).thenReturn(program);
-        when(jwtUtil.generateToken(eq(1L), eq("admin@example.com"), eq("ADMIN"), eq(10L)))
+        when(jwtUtil.generateToken(
+                eq(1L),
+                eq("admin@example.com"),
+                eq("ADMIN"),
+                eq(UserRole.SUPER),
+                eq(10L)))
                 .thenReturn("fake-jwt");
 
         UsersDTO dto = new UsersDTO("admin@example.com", "password123", "Admin", "User", null, UserRole.SUPER, true);
@@ -97,7 +103,8 @@ class SetupControllerUnitTest {
                 .andExpect(jsonPath("$.authToken").value("fake-jwt"))
                 .andExpect(jsonPath("$.user.id").value(1))
                 .andExpect(jsonPath("$.user.email").value("admin@example.com"))
-                .andExpect(jsonPath("$.user.role").value("ADMIN"))
+                .andExpect(jsonPath("$.user.admin").value("ADMIN"))
+                .andExpect(jsonPath("$.user.role").value("SUPER"))
                 .andExpect(jsonPath("$.user.currentProgramId").value(10));
 
         verify(programService).addUserToProgram(1L, 10L, true);

@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { useUserStore } from '@/stores/user-store.ts'
 import { BaseButton } from '@/components/ui'
 import { BaseInput } from '@/components/ui'
@@ -12,8 +12,12 @@ const props = defineProps({measure_prop: {type: Object, required:true}, instruct
 const emits = defineEmits(["refresh"])
 
 const isAdmin = userStore.isAdmin
-const userId = userStore.userId
-const isInstructor = ref(false)
+const canWrite = userStore.canWrite
+const isInstructor = computed(() => {
+  const uid = Number(userStore.userId)
+  const iid = Number(props.instructor_id)
+  return Number.isFinite(uid) && uid > 0 && Number.isFinite(iid) && uid === iid
+})
 
 const completing = ref(false)
 const editing = ref(false)
@@ -390,14 +394,6 @@ async function initialize(){
   edit_form_data.value.description = measure_obj.value.measure_description
 
   set_status()
-
-  //Check if the logged in user is the instructor for the section
-  if (userId == props.instructor_id){
-    isInstructor.value = true
-  }
-  else{
-    isInstructor.value = false
-  }
 }
 
 initialize()
@@ -439,21 +435,21 @@ calculate_chart_data()
           Edit Data
         </BaseButton>
         <BaseButton
-          v-if="(isAdmin || isInstructor) && status == 0"
+          v-if="canWrite && (isAdmin || isInstructor) && status == 0"
           variant="primary"
           size="sm"
           @click="mark_complete">
           Submit
         </BaseButton>
         <BaseButton
-          v-if="(isAdmin || isInstructor) && status == 1"
+          v-if="canWrite && (isAdmin || isInstructor) && status == 1"
           variant="primary"
           size="sm"
           @click="mark_inprogress">
           Unsubmit
         </BaseButton>
         <BaseButton
-          v-if="isAdmin || isInstructor"
+          v-if="canWrite && (isAdmin || isInstructor)"
           variant="danger"
           size="sm"
           @click="open_delete_form">

@@ -53,7 +53,6 @@ export async function authGuard(
   }
 
   // Institution Login is always reachable when not logged in
-  // (so from Login you can go back and enter a different institution)
   if (to.name === 'Institution Login') {
     next()
     return
@@ -84,16 +83,20 @@ export async function authGuard(
     }
   }
 
-  if (requiresAdmin && !userStore.isAdmin) {
+  // Admin-view routes: real admins and observers (read-only) may enter
+  if (requiresAdmin && !userStore.canViewAdmin) {
     next({ name: 'Home' })
     return
   }
 
   if (requiresSectionAccess) {
     const sectionId = Number(to.params.section_id)
-    if (!sectionId || !(await userStore.canAccessSection(sectionId))) {
-      next({ name: 'Home' })
-      return
+    // Observers may view sections; instructors/admins still need access checks
+    if (!userStore.isObserver) {
+      if (!sectionId || !(await userStore.canAccessSection(sectionId))) {
+        next({ name: 'Home' })
+        return
+      }
     }
   }
 

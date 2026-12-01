@@ -47,6 +47,7 @@ export interface SummaryReportData {
   semesterId: number;
   semesterName: string;
   academicYear: string;
+  periodHeading?: string;
   generatedDate: string;
   generatedBy: string[];
   outcomes: OutcomeData[];

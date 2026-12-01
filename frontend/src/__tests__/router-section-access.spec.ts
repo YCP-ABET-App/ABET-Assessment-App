@@ -58,9 +58,9 @@ describe('router section access guard', () => {
         email: 'instructor@example.com',
         firstName: 'Test',
         lastName: 'Instructor',
-        role: 'INSTRUCTOR',
+        admin: 'INSTRUCTOR',
       },
-      programs: [{ programId: 1, isAdmin: false, role: 'INSTRUCTOR' }],
+      programs: [{ programId: 1, isAdmin: false, admin: 'INSTRUCTOR' }],
     })
     return userStore
   }

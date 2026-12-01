@@ -5,6 +5,7 @@ import com.abetappteam.abetapp.security.JwtAuthenticationFilter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -55,9 +56,19 @@ public class WebSecurityConfig {
                                 "/api/setup"
                         ).permitAll()
                         // Protected API endpoints
-                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/instructor/**").hasAnyRole("ADMIN", "INSTRUCTOR")
+                        .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "SUPER")
+                        .requestMatchers("/api/instructor/**").hasAnyRole("ADMIN", "INSTRUCTOR", "SUPER")
                         .requestMatchers("/api/hello").authenticated()
+                        // Writes require instructor/admin/super — observers are read-only
+                        .requestMatchers(HttpMethod.POST, "/api/**")
+                            .hasAnyRole("ADMIN", "INSTRUCTOR", "SUPER")
+                        .requestMatchers(HttpMethod.PUT, "/api/**")
+                            .hasAnyRole("ADMIN", "INSTRUCTOR", "SUPER")
+                        .requestMatchers(HttpMethod.PATCH, "/api/**")
+                            .hasAnyRole("ADMIN", "INSTRUCTOR", "SUPER")
+                        .requestMatchers(HttpMethod.DELETE, "/api/**")
+                            .hasAnyRole("ADMIN", "INSTRUCTOR", "SUPER")
+                        .requestMatchers(HttpMethod.GET, "/api/**").authenticated()
                         .requestMatchers("/api/**").authenticated()
                         // Everything else (for Vue routing)
                         .anyRequest().permitAll()

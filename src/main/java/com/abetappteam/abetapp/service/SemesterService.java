@@ -211,8 +211,8 @@ public class SemesterService extends BaseService<Semester, Long, SemesterReposit
 
     @Transactional
     public Semester updateSemesterStatus(Long semesterId, SemesterStatus newStatus) {
-        Semester semester = findById(semesterId);
 
+        Semester semester = findById(semesterId);
         // Validate status transition
         validateStatusTransition(semester.getStatus(), newStatus);
 
@@ -243,6 +243,7 @@ public class SemesterService extends BaseService<Semester, Long, SemesterReposit
     }
 
     private void updateSemesterStatus(Semester semester) {
+        if (semester.getStartDate() == null || semester.getEndDate() == null) return;   // null guard
         LocalDate today = LocalDate.now();
         if (today.isBefore(semester.getStartDate())) {
             semester.setStatus(SemesterStatus.UPCOMING);
@@ -277,5 +278,50 @@ public class SemesterService extends BaseService<Semester, Long, SemesterReposit
             }
         }
         logger.info("Updated statuses for all semesters");
+    }
+
+    /** One TBD semester per program, created on first use. */
+    @Transactional
+    public Semester getOrCreateTbdSemester(Long programId) {
+        return repository.findAll().stream()
+                .filter(s -> s.getType() == SemesterType.TBD && programId.equals(s.getProgramId()))
+                .findFirst()
+                .orElseGet(() -> {
+                    Semester s = new Semester();
+                    s.setName("TBD");
+                    s.setCode("TBD-" + programId);
+                    s.setType(SemesterType.TBD);
+                    s.setStatus(SemesterStatus.UPCOMING);
+                    s.setProgramId(programId);
+                    s.setIsCurrent(false);
+                    return repository.save(s);
+                });
+    }
+
+    /* Finds (type, START year) for this program or creates it with default calendar dates. */
+    @Transactional
+    public Semester findOrCreateScheduledSemester(Long programId, SemesterType type, Integer startYear) {
+        if (type == SemesterType.TBD) throw new BusinessException("Use getOrCreateTbdSemester for TBD");
+        Optional<Semester> found = repository.findAll().stream()
+                .filter(s -> type == s.getType()
+                        && startYear.equals(s.getAcademicYear())
+                        && programId.equals(s.getProgramId()))
+                .findFirst();
+        if (found.isPresent()) return found.get();
+
+        LocalDate start, end;
+        int calendarYear;
+        switch (type) {
+            case FALL -> { calendarYear = startYear;     start = LocalDate.of(startYear, 8, 25);   end = LocalDate.of(startYear, 12, 19); }
+            case SPRING -> { calendarYear = startYear + 1; start = LocalDate.of(startYear + 1, 1, 12); end = LocalDate.of(startYear + 1, 5, 8); }
+            default -> throw new BusinessException("Unsupported semester type: " + type);
+        }
+        String label = type.name().charAt(0) + type.name().substring(1).toLowerCase();
+        String code = type.name() + "-" + calendarYear;
+        if (repository.existsByCodeIgnoreCase(code)) code = code + "-P" + programId;   // code is globally unique
+
+        Semester s = new Semester(label + " " + calendarYear, code, start, end, startYear, type, programId);
+        updateSemesterStatus(s);
+        return repository.save(s);
     }
 }

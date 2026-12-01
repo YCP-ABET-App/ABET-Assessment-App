@@ -32,6 +32,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -246,9 +247,9 @@ public class UsersControllerUnitTest {
                 when(userService.findByEmail("rwade4@ycp.edu")).thenReturn(testUser);
                 when(passwordEncoder.matches("password123", "TEMP")).thenReturn(true);
                 when(programService.getActiveProgramsForUser(1L)).thenReturn(List.of(testProgramUser));
-                when(programService.getDefaultProgramForUser(1L)).thenReturn(testProgramUser);
+                when(programService.getDefaultProgramForUser(testUser)).thenReturn(testProgramUser);
                 when(courseService.hasActiveCourses(1L)).thenReturn(true);
-                when(jwtUtil.generateToken(1L, "rwade4@ycp.edu", "ADMIN", 1L)).thenReturn("test-token");
+                when(jwtUtil.generateToken(1L, "rwade4@ycp.edu", "ADMIN", testUser.getRole(),1L)).thenReturn("test-token");
 
                 // When/Then
                 mockMvc.perform(post("/api/users/login")
@@ -257,8 +258,52 @@ public class UsersControllerUnitTest {
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.authToken").value("test-token"))
                                 .andExpect(jsonPath("$.user.id").value(1))
-                                .andExpect(jsonPath("$.user.role").value("ADMIN"))
+                                .andExpect(jsonPath("$.user.admin").value("ADMIN"))
+                                .andExpect(jsonPath("$.user.role").value("INSTRUCTOR"))
                                 .andExpect(jsonPath("$.hasCourses").value(true));
+        }
+
+        @Test
+        void shouldLoginAsObserverWithoutPrograms() throws Exception {
+                Users observer = new Users();
+                observer.setId(5L);
+                observer.setEmail("observe@university.edu");
+                observer.setPasswordHash("TEMP");
+                observer.setFirstName("Observe");
+                observer.setLastName("Observe");
+                observer.setRole(UserRole.OBSERVER);
+                observer.setActive(true);
+
+                Map<String, String> credentials = new HashMap<>();
+                credentials.put("email", "observe@university.edu");
+                credentials.put("password", "password123");
+
+                Program prog = new Program();
+                prog.setId(10L);
+                prog.setName("CS");
+                prog.setActive(true);
+
+                when(userService.findByEmail("observe@university.edu")).thenReturn(observer);
+                when(passwordEncoder.matches("password123", "TEMP")).thenReturn(true);
+                when(programService.findAllActive()).thenReturn(List.of(prog));
+                when(jwtUtil.generateToken(5L, "observe@university.edu", null, UserRole.OBSERVER, 10L))
+                                .thenReturn("observer-token");
+
+                mockMvc.perform(post("/api/users/login")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(credentials)))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.authToken").value("observer-token"))
+                                .andExpect(jsonPath("$.user.id").value(5))
+                                .andExpect(jsonPath("$.user.role").value("OBSERVER"))
+                                .andExpect(jsonPath("$.user.admin").value(nullValue()))
+                                .andExpect(jsonPath("$.user.currentProgramId").value(10))
+                                .andExpect(jsonPath("$.programs[0].programId").value(10))
+                                .andExpect(jsonPath("$.programs[0].isAdmin").value(false))
+                                .andExpect(jsonPath("$.hasCourses").value(false));
+
+                verify(programService, never()).getDefaultProgramForUser(any(Users.class));
+                verify(programService).findAllActive();
         }
 
         @Test
@@ -283,9 +328,9 @@ public class UsersControllerUnitTest {
                 // Given
                 when(passwordEncoder.encode("NewPassword")).thenReturn("hashedPassword");
                 when(userService.create(any(UsersDTO.class))).thenReturn(testUser);
-                when(programService.getDefaultProgramForUser(1L)).thenReturn(testProgramUser);
+                when(programService.getDefaultProgramForUser(testUser)).thenReturn(testProgramUser);
                 when(courseService.hasActiveCourses(1L)).thenReturn(true);
-                when(jwtUtil.generateToken(1L, "rwade4@ycp.edu", "ADMIN", 1L)).thenReturn("test-token");
+                when(jwtUtil.generateToken(1L, "rwade4@ycp.edu", "ADMIN", testUser.getRole(),1L)).thenReturn("test-token");
 
                 // When/Then
                 mockMvc.perform(post("/api/users/signup")
@@ -293,6 +338,7 @@ public class UsersControllerUnitTest {
                                 .content(objectMapper.writeValueAsString(testDTO)))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.authToken").value("test-token"))
+                                .andExpect(jsonPath("$.user.role").value("INSTRUCTOR"))
                                 .andExpect(jsonPath("$.user.id").value(1))
                                 .andExpect(jsonPath("$.hasCourses").value(true));
         }
@@ -307,7 +353,7 @@ public class UsersControllerUnitTest {
                 when(programService.getProgramUser(1L, 2L)).thenReturn(testProgramUser);
                 when(courseService.hasActiveCourses(1L)).thenReturn(false);
                 when(userService.findById(1L)).thenReturn(testUser);
-                when(jwtUtil.generateToken(1L, "rwade4@ycp.edu", "ADMIN", 2L)).thenReturn("new-token");
+                when(jwtUtil.generateToken(1L, "rwade4@ycp.edu", "ADMIN", testUser.getRole(), 2L)).thenReturn("new-token");
 
                 // When/Then
                 mockMvc.perform(post("/api/users/switch-program")
@@ -316,7 +362,7 @@ public class UsersControllerUnitTest {
                                 .content(objectMapper.writeValueAsString(request)))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.token").value("new-token"))
-                                .andExpect(jsonPath("$.role").value("ADMIN"))
+                                .andExpect(jsonPath("$.admin").value("ADMIN"))
                                 .andExpect(jsonPath("$.programId").value(2))
                                 .andExpect(jsonPath("$.hasCourses").value(false));
         }

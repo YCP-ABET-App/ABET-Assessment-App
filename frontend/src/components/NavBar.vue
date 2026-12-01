@@ -1,13 +1,28 @@
 <script lang="ts" setup>
+import { computed } from "vue";
+import { storeToRefs } from "pinia";
+import { useUserStore } from "@/stores/user-store";
+
 const props = defineProps({
   loggedIn: Boolean,
   username: String,
   isInstructor: Boolean,
   isAdmin: Boolean,
+  isObserver: Boolean,
   isInstitutionLoginPage: Boolean,
 })
 
 const emit = defineEmits(["logout"])
+
+const userStore = useUserStore()
+const { currentProgramId } = storeToRefs(userStore)
+const showAdminNav = computed(
+  () => props.isAdmin || props.isObserver || userStore.canViewAdmin
+)
+
+const scheduleEntryPath = computed(() =>
+  currentProgramId.value ? `/${currentProgramId.value}/schedule-entry` : null
+)
 </script>
 
 <template>
@@ -25,13 +40,23 @@ const emit = defineEmits(["logout"])
 
         <template v-if="loggedIn">
 
-        <template v-if="isAdmin && isInstructor">
+        <template v-if="showAdminNav">
           <div class="nav-divider"></div>
           <router-link to="/admin-dashboard" class="nav_button">Admin</router-link>
+          <div class="nav-divider"></div>
+          <router-link
+            v-if="scheduleEntryPath"
+            :to="scheduleEntryPath"
+            class="nav_button"
+          >
+            Schedule
+          </router-link>
         </template>
 
-          <div class="nav-divider"/>
-          <router-link to="/import-tool" class="nav_button">Importer</router-link>
+          <template v-if="!props.isObserver">
+            <div class="nav-divider"/>
+            <router-link to="/import-tool" class="nav_button">Importer</router-link>
+          </template>
 
           <div class="nav-divider"></div>
           <router-link to="/settings" class="nav_button">Settings</router-link>

@@ -4,6 +4,7 @@ import com.abetappteam.abetapp.dto.ApiResponse;
 import com.abetappteam.abetapp.dto.PagedResponse;
 import com.abetappteam.abetapp.entity.Program;
 import com.abetappteam.abetapp.entity.ProgramUser;
+import com.abetappteam.abetapp.entity.UserRole;
 import com.abetappteam.abetapp.entity.Users;
 import com.abetappteam.abetapp.exception.BadRequestException;
 import com.abetappteam.abetapp.dto.UsersDTO;
@@ -59,27 +60,64 @@ public class UsersController extends BaseController {
             throw new BadRequestException("Incorrect password");
         }
 
+        // Observers are global read-only users — grant view access to all active programs
+        if (user.getRole() == UserRole.OBSERVER) {
+            List<Program> allPrograms = programService.findAllActive();
+            Long defaultProgramId = allPrograms.isEmpty() ? null : allPrograms.getFirst().getId();
+
+            String token = jwtUtil.generateToken(
+                    user.getId(),
+                    user.getEmail(),
+                    null,
+                    user.getRole(),
+                    defaultProgramId
+            );
+
+            Map<String, Object> userMap = new HashMap<>();
+            userMap.put("id", user.getId());
+            userMap.put("email", user.getEmail());
+            userMap.put("firstName", user.getFirstName());
+            userMap.put("lastName", user.getLastName());
+            userMap.put("admin", null);
+            userMap.put("role", user.getRole());
+            userMap.put("currentProgramId", defaultProgramId);
+
+            List<Map<String, Object>> observerPrograms = allPrograms.stream()
+                    .map(p -> {
+                        Map<String, Object> progMap = new HashMap<>();
+                        progMap.put("programId", p.getId());
+                        progMap.put("isAdmin", false);
+                        progMap.put("admin", "INSTRUCTOR");
+                        return progMap;
+                    })
+                    .collect(Collectors.toList());
+
+            Map<String, Object> response = new HashMap<>();
+            response.put("authToken", token);
+            response.put("user", userMap);
+            response.put("programs", observerPrograms);
+            response.put("hasCourses", false);
+            return ResponseEntity.ok(response);
+        }
+
         // Get user's programs
         List<ProgramUser> userPrograms = programService.getActiveProgramsForUser(user.getId());
 
-        if (userPrograms.isEmpty()) {
-            throw new ResourceNotFoundException("User is not assigned to any programs");
-        }
-
         // Get default program (first admin program or just first program)
-        ProgramUser defaultProgram = programService.getDefaultProgramForUser(user.getId());
+        ProgramUser defaultProgram = programService.getDefaultProgramForUser(user);
 
         // Check if this program user has courses assigned
         boolean hasCourses = courseService.hasActiveCourses(defaultProgram.getId());
 
         // Determine role in default program
-        String role = defaultProgram.getAdminStatus() ? "ADMIN" : "INSTRUCTOR";
+        String admin = defaultProgram.getAdminStatus() ? "ADMIN" : "INSTRUCTOR";
 
         // Generate JWT token with program context
         String token = jwtUtil.generateToken(
                 user.getId(),
                 user.getEmail(),
-                role,
+                admin,
+                user.getRole(),
                 defaultProgram.getProgramId()
         );
 
@@ -89,7 +127,8 @@ public class UsersController extends BaseController {
         userMap.put("email", user.getEmail());
         userMap.put("firstName", user.getFirstName());
         userMap.put("lastName", user.getLastName());
-        userMap.put("role", role);
+        userMap.put("admin", admin);
+        userMap.put("role", user.getRole());
         userMap.put("currentProgramId", defaultProgram.getProgramId());
 
         // Include list of all programs user has access to
@@ -119,19 +158,20 @@ public class UsersController extends BaseController {
         Users user = usersService.create(dto);
 
         // Get default program for new user
-        ProgramUser defaultProgram = programService.getDefaultProgramForUser(user.getId());
+        ProgramUser defaultProgram = programService.getDefaultProgramForUser(user);
 
         // Check if user has courses
         boolean hasCourses = courseService.hasActiveCourses(defaultProgram.getId());
 
         // Determine role
-        String role = defaultProgram.getAdminStatus() ? "ADMIN" : "INSTRUCTOR";
+        String admin = defaultProgram.getAdminStatus() ? "ADMIN" : "INSTRUCTOR";
 
         // Generate JWT token
         String token = jwtUtil.generateToken(
                 user.getId(),
                 user.getEmail(),
-                role,
+                admin,
+                user.getRole(),
                 defaultProgram.getProgramId()
         );
 
@@ -141,7 +181,8 @@ public class UsersController extends BaseController {
         userMap.put("email", user.getEmail());
         userMap.put("firstName", user.getFirstName());
         userMap.put("lastName", user.getLastName());
-        userMap.put("role", role);
+        userMap.put("admin", admin);
+        userMap.put("role", user.getRole());
         userMap.put("currentProgramId", defaultProgram.getProgramId());
 
         Map<String, Object> response = new HashMap<>();
@@ -191,6 +232,11 @@ public class UsersController extends BaseController {
         // Extract user from JWT
         String token = authHeader.substring(7);
         Long userId = jwtUtil.extractUserId(token);
+        Users user = usersService.findById(userId);
+
+        if (user.getRole() == UserRole.OBSERVER) {
+            throw new BadRequestException("Observers cannot switch program membership context");
+        }
 
         // Verify user has access to this program and get their ProgramUser record
         ProgramUser programUser = programService.getProgramUser(userId, programId);
@@ -198,21 +244,21 @@ public class UsersController extends BaseController {
         // Check if this program user has courses
         boolean hasCourses = courseService.hasActiveCourses(programUser.getId());
 
-        // Determine role
-        String role = programUser.getAdminStatus() ? "ADMIN" : "INSTRUCTOR";
+        // Determine admin status
+        String admin = programUser.getAdminStatus() ? "ADMIN" : "INSTRUCTOR";
 
         // Generate new token with new program context
-        Users user = usersService.findById(userId);
         String newToken = jwtUtil.generateToken(
                 user.getId(),
                 user.getEmail(),
-                role,
+                admin,
+                user.getRole(),
                 programId
         );
 
         Map<String, Object> response = new HashMap<>();
         response.put("token", newToken);
-        response.put("role", role);
+        response.put("admin", admin);
         response.put("programId", programId);
         response.put("hasCourses", hasCourses);
 
@@ -239,7 +285,7 @@ public class UsersController extends BaseController {
                     progMap.put("programName", program.getName());
                     progMap.put("institution", program.getInstitution());
                     progMap.put("isAdmin", pu.getAdminStatus());
-                    progMap.put("role", pu.getAdminStatus() ? "ADMIN" : "INSTRUCTOR");
+                    progMap.put("admin", pu.getAdminStatus() ? "ADMIN" : "INSTRUCTOR");
                     return progMap;
                 })
                 .collect(Collectors.toList());

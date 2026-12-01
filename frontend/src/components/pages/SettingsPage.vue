@@ -196,7 +196,7 @@ async function createNewProgram(){
           <div class="item">
             <span class="label">Role:</span>
             <span class="status-badge role-badge">
-              {{ userStore.user?.role === "ADMIN" ? "Admin" : "Instructor" }}
+              {{ userStore.isAdmin ? "Admin" : "Instructor" }}
             </span>
           </div>
 
@@ -236,7 +236,12 @@ async function createNewProgram(){
 <!--      </BaseCard>-->
 
       <!-- ADD NEW PROGRAM -->
-      <BaseCard title="Add New Program" variant="elevated" class="settings-section">
+      <BaseCard
+        v-if="userStore.canWrite"
+        title="Add New Program"
+        variant="elevated"
+        class="settings-section"
+      >
         <BaseButton
           variant="primary"
           size="lg"

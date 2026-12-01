@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { storeToRefs } from 'pinia';
 import { useScheduleModals } from '@/composables/useScheduleModals';
+import { useUserStore } from '@/stores/user-store';
+
+const { canWrite } = storeToRefs(useUserStore());
 
 const {
   selectedPI,
@@ -17,6 +21,8 @@ const {
   chooseSaveMethod,
   backFromSaveFlow,
   saveRubric,
+  rubricSaveError,
+  savingRubric
 } = useScheduleModals();
 
 function shownError(key: keyof typeof rubricErrors.value) {
@@ -66,6 +72,7 @@ function handleCancel() {
             v-model="outcomeDescriptionForm"
             rows="3"
             :maxlength="TEXT_LIMITS.outcome.max"
+            :readonly="!canWrite"
             placeholder="Describe this student outcome..."
           ></textarea>
           <span class="char-count">{{ outcomeDescriptionForm.trim().length }}/{{ TEXT_LIMITS.outcome.max }}</span>
@@ -78,13 +85,14 @@ function handleCancel() {
             v-model="piDefinitionForm"
             rows="3"
             :maxlength="TEXT_LIMITS.piDefinition.max"
+            :readonly="!canWrite"
             placeholder="Describe what this performance indicator measures..."
           ></textarea>
           <span class="char-count">{{ piDefinitionForm.trim().length }}/{{ TEXT_LIMITS.piDefinition.max }}</span>
           <p v-if="shownError('definition')" class="field-error">{{ shownError('definition') }}</p>
         </div>
 
-        <div class="rubric-heading">Rubric Criteria</div>
+        <div class="rubric-heading">Rubric Criteria (Optional)</div>
 
         <div class="form-group" :class="{ invalid: shownError('below') }">
           <label>Below Expectations</label>
@@ -92,7 +100,8 @@ function handleCancel() {
             v-model="rubricForm.below"
             rows="2"
             :maxlength="TEXT_LIMITS.rubric.max"
-            placeholder="Criteria for below expectations..."
+            :readonly="!canWrite"
+            placeholder="Optional - Criteria for below expectations..."
           ></textarea>
           <p v-if="shownError('below')" class="field-error">{{ shownError('below') }}</p>
         </div>
@@ -103,7 +112,8 @@ function handleCancel() {
             v-model="rubricForm.met"
             rows="2"
             :maxlength="TEXT_LIMITS.rubric.max"
-            placeholder="Criteria for meeting expectations..."
+            :readonly="!canWrite"
+            placeholder="Optional - Criteria for meeting expectations..."
           ></textarea>
           <p v-if="shownError('met')" class="field-error">{{ shownError('met') }}</p>
         </div>
@@ -114,7 +124,8 @@ function handleCancel() {
             v-model="rubricForm.exceeds"
             rows="2"
             :maxlength="TEXT_LIMITS.rubric.max"
-            placeholder="Criteria for exceeding expectations..."
+            :readonly="!canWrite"
+            placeholder="Optional - Criteria for exceeding expectations..."
           ></textarea>
           <p v-if="shownError('exceeds')" class="field-error">{{ shownError('exceeds') }}</p>
         </div>
@@ -142,16 +153,27 @@ function handleCancel() {
           <p class="confirm-ask">{{ warningCopy.ask }}</p>
         </div>
       </div>
-
+      <p v-if="rubricSaveError" class="field-error">{{ rubricSaveError }}</p>
       <div class="modal-actions">
         <button class="btn-cancel" type="button" @click="handleCancel">
-          {{ saveStep === 'edit' ? 'Cancel' : 'Back' }}
+          {{ !canWrite || saveStep === 'edit' ? 'Close' : 'Back' }}
         </button>
-        <button v-if="saveStep === 'edit'" class="btn-save" type="button" @click="beginSaveReview">
+        <button
+          v-if="canWrite && saveStep === 'edit'"
+          class="btn-save"
+          type="button"
+          @click="beginSaveReview"
+        >
           Review Changes
         </button>
-        <button v-else-if="saveStep === 'warn'" class="btn-save" type="button" @click="saveRubric">
-          {{ warningCopy.confirm }}
+        <button
+          v-if="canWrite && saveStep !== 'edit'"
+          class="btn-save"
+          type="button"
+          :disabled="savingRubric"
+          @click="saveRubric"
+        >
+          {{ savingRubric ? 'Saving...' : (saveStep === 'warn' ? warningCopy.confirm : 'Save') }}
         </button>
       </div>
     </div>

@@ -16,6 +16,7 @@ import SchedulePage from '@/components/pages/SchedulePage.vue';
 import AccountRecoveryPage from '@/components/pages/AccountRecoveryPage.vue'
 import FirstTimeSetup from '@/components/pages/SetupPage.vue'
 import SuperAdminPage from "@/components/pages/SuperAdminPage.vue";
+import CombinedReportPage from "@/components/pages/CombinedReportPage.vue";
 
 
 
@@ -131,12 +132,24 @@ const routes = [
     props: true
   },
   {
+    path: '/course-catalog',
+    name: 'Course Catalog',
+    component: () => import('@/components/pages/CourseCatalogPage.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true }
+  },
+  {
     path: '/super-admin', name: 'SuperAdmin',
     component: SuperAdminPage,
     meta: {
       requiresAuth: true,
       requiresSuperAdmin: true,
     },
+  },
+  {
+    path: '/:program_id/summary-report',
+    name: 'Summary Reports',
+    component: CombinedReportPage,
+    meta: { requiresAuth: true, requiresAdmin: true }
   },
 ]
 

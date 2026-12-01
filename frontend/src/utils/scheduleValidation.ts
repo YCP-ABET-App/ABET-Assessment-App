@@ -19,10 +19,11 @@ export function validateDescriptiveText(
   limits: { min: number; max: number },
 ): string | null {
   const trimmed = value.replace(/\s+/g, ' ').trim();
-  if (!trimmed) return `${label} is required.`;
-  if (trimmed.length < limits.min) {
-    return `${label} must be at least ${limits.min} characters.`;
-  }
+  //do not need to require rubric definitions as not all professors have them (below/meets/exceeds)
+  //if (!trimmed) return `${label} is required.`;
+  //if (trimmed.length < limits.min) {
+  //  return `${label} must be at least ${limits.min} characters.`;
+  //}
   if (trimmed.length > limits.max) {
     return `${label} must be at most ${limits.max} characters.`;
   }

@@ -11,24 +11,9 @@
         <span class="course-code">{{ indicator.courseCode }}</span>
 
         <div class="student-inline" v-if="!isCollapsed(collapseId)">
-          <template v-if="editable">
-            <label class="inline-label">
-              {{ studentCountLabel }}
-              <input
-                type="number"
-                min="0"
-                v-model.number="local.studentCount"
-                @input="emitUpdate"
-                class="inline-input"
-              />
-            </label>
-          </template>
-
-          <template v-else>
           <span class="inline-readonly">
-            {{ studentCountLabel }} {{ indicator.studentCount }}
+            {{ studentCountLabel }} {{ indicator.studentCount ?? 0 }}
           </span>
-          </template>
         </div>
       </div>
       <span class="collapse-icon" :class="{ open: !isCollapsed(collapseId) }" @click.stop="toggle(collapseId)">
@@ -46,7 +31,7 @@
           <ReportMeasure
             v-for="m in indicator.measures"
             :key="m.measureId"
-            :measure="{ ...m, studentCount: local.studentCount }"
+            :measure="{ ...m, studentCount: indicator.studentCount }"
             :editable="editable"
             @update:measure="updateMeasure(m.measureId, { ...m, ...$event })"
           />
@@ -56,8 +41,8 @@
   </div>
 </template>
 
+
 <script setup lang="ts">
-import { reactive, watch } from "vue";
 import ReportMeasure from "./ReportMeasure.vue";
 import ReportCollapseTransition from "./ReportCollapseTransition.vue";
 import { useReportCollapse } from "@/composables/use-report-collapse";
@@ -69,7 +54,7 @@ const props = withDefaults(defineProps<{
   collapseId: number;
   studentCountLabel?: string;
 }>(), {
-  studentCountLabel: 'Students in Class:'
+  studentCountLabel: "Students in Class:"
 });
 
 const emit = defineEmits<{
@@ -77,25 +62,6 @@ const emit = defineEmits<{
 }>();
 
 const { isCollapsed, toggle } = useReportCollapse();
-
-// Local editable copy
-const local = reactive({
-  studentCount: props.indicator?.studentCount ?? 0
-});
-
-// Sync local when parent changes
-watch(
-  () => props.indicator.studentCount,
-  (val) => local.studentCount = val ?? 0
-);
-
-function emitUpdate() {
-  emit("update:indicator", {
-    ...props.indicator,
-    studentCount: local.studentCount,
-    courseCode: props.indicator.courseCode
-  });
-}
 
 function updateMeasure(id: number, updated: Partial<IndicatorMeasure>) {
   emit("update:indicator", {
@@ -106,6 +72,7 @@ function updateMeasure(id: number, updated: Partial<IndicatorMeasure>) {
   });
 }
 </script>
+
 
 <style scoped>
 .indicator-section {

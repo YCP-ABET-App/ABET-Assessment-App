@@ -3,6 +3,7 @@ package com.abetappteam.abetapp.controller;
 import com.abetappteam.abetapp.dto.ProgramDTO;
 import com.abetappteam.abetapp.dto.UsersDTO;
 import com.abetappteam.abetapp.entity.Program;
+import com.abetappteam.abetapp.entity.UserRole;
 import com.abetappteam.abetapp.entity.Users;
 import com.abetappteam.abetapp.repository.UsersRepository;
 import com.abetappteam.abetapp.security.JwtUtil;
@@ -13,7 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
-import java.util.Map;
+import java.util.Map;   
 
 @RestController
 @RequestMapping("/api/setup")
@@ -44,7 +45,9 @@ public class SetupController {
                     .body(Map.of("error", "Setup already completed"));
         }
 
+        
         // UsersService.create already hashes the password
+        dto.setRole(UserRole.SUPER);
         Users user = usersService.create(dto);
 
         // Create a default program and make this user an admin
@@ -55,7 +58,8 @@ public class SetupController {
         String token = jwtUtil.generateToken(
                 user.getId(),
                 user.getEmail(),
-                "ADMIN",
+                "ADMIN",          // program-admin flag
+                user.getRole(),   // UserRole from the DTO
                 program.getId()
         );
 

@@ -20,7 +20,8 @@ interface Program {
 interface ProgramUser {
   id: number;
   userId: number;
-  role?: string;
+  adminStatus?: boolean;
+  isAdmin?: boolean;
 }
 
 interface Course {
@@ -39,7 +40,7 @@ interface Instructor {
   firstName: string;
   lastName: string;
   email: string;
-  role: string;
+  admin: "ADMIN" | "INSTRUCTOR";
   courseCount: number;
   courses: Course[];
 }
@@ -139,7 +140,7 @@ async function loadProgramInstructors(): Promise<void> {
               firstName: user.firstName,
               lastName: user.lastName,
               email: user.email,
-              role: pu.role ?? "Instructor",
+              admin: (pu.adminStatus ?? pu.isAdmin) ? "ADMIN" : "INSTRUCTOR",
               courseCount: courses.length,
               courses,
             };
@@ -432,9 +433,9 @@ onMounted(async () => {
               </span>
             </div>
             <div class="detail-item">
-              <span class="detail-label">Role:</span>
+              <span class="detail-label">Access:</span>
               <span class="detail-value">
-                {{ selectedInstructor.role }}
+                {{ selectedInstructor.admin }}
               </span>
             </div>
             <div class="detail-item">

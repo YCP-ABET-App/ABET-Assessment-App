@@ -42,13 +42,14 @@
             </p>
             <p class="instructor-meta">
               {{ instructor.sectionCount }} section{{ instructor.sectionCount !== 1 ? 's' : '' }}
-              <span v-if="instructor.role === 'ADMIN'" class="role-badge">Admin</span>
+              <span v-if="instructor.admin === 'ADMIN'" class="role-badge">Admin</span>
             </p>
           </div>
         </div>
       </BaseCard>
 
       <BaseCard
+        v-if="canWrite"
         variant="bordered"
         hoverable
         class="instructor-card add-new-card"
@@ -65,6 +66,7 @@
       <p>No instructors found in this program.</p>
 
       <BaseCard
+        v-if="canWrite"
         variant="bordered"
         hoverable
         class="instructor-card add-new-card"
@@ -186,7 +188,7 @@
           <div class="section-header">
             <h3>Personal Information</h3>
             <button
-              v-if="!isEditingInfo"
+              v-if="canWrite && !isEditingInfo"
               class="btn-secondary btn-small"
               @click="startEditingInfo"
             >
@@ -220,10 +222,10 @@
 
               <div class="info-row">
                 <div class="info-field">
-                  <span class="field-label">Role</span>
+                  <span class="field-label">Access</span>
                   <span class="field-value">
-                    <span :class="['role-badge-display', selectedInstructor.role.toLowerCase()]">
-                      {{ selectedInstructor.role }}
+                    <span :class="['role-badge-display', selectedInstructor.admin.toLowerCase()]">
+                      {{ selectedInstructor.admin }}
                     </span>
                   </span>
                 </div>
@@ -267,10 +269,10 @@
             </div>
 
             <div class="form-group">
-              <label>Role</label>
+              <label>Access</label>
               <BaseSelect
-                v-model="editForm.role"
-                :options="roleOptions"
+                v-model="editForm.admin"
+                :options="adminOptions"
               />
             </div>
 
@@ -417,6 +419,7 @@ import BaseInput from "@/components/ui/BaseInput.vue";
 import BaseSelect from "@/components/ui/BaseSelect.vue";
 import { useToast } from "@/composables/use-toast";
 import InstructorCreation from "@/components/InstructorCreation.vue";
+import { loadSectionPiProgress } from "@/utils/pi-progress";
 
 const router = useRouter();
 
@@ -445,7 +448,7 @@ interface ExistingInstructor {
 
 // User store for semester filtering
 const userStore = useUserStore();
-const { currentSemesterId } = storeToRefs(userStore);
+const { currentSemesterId, canWrite } = storeToRefs(userStore);
 
 interface Section {
   id: number;
@@ -471,7 +474,7 @@ interface Instructor {
   lastName: string;
   email: string;
 
-  role: "ADMIN" | "INSTRUCTOR";
+  admin: "ADMIN" | "INSTRUCTOR";
 
   sectionCount: number;
   sections: Section[];
@@ -488,7 +491,7 @@ interface EditForm {
   firstName: string;
   lastName: string;
   email: string;
-  role: "ADMIN" | "INSTRUCTOR";
+  admin: "ADMIN" | "INSTRUCTOR";
 }
 
 interface EditErrors {
@@ -524,43 +527,20 @@ const editForm = reactive<EditForm>({
   firstName: "",
   lastName: "",
   email: "",
-  role: "INSTRUCTOR"
+  admin: "INSTRUCTOR"
 });
 const editErrors = reactive<EditErrors>({});
 
-const roleOptions = [
+const adminOptions = [
   { value: "INSTRUCTOR", label: "Instructor" },
   { value: "ADMIN", label: "Admin" }
 ];
 
 /* -----------------------------
- * Computed: Filter sections by current semester
+ * Sections already loaded for this program + current semester
  * ----------------------------- */
 const currentSemesterSections = computed(() => {
-  if (!selectedInstructor.value) {
-    return [];
-  }
-
-  if (!currentSemesterId.value) {
-    return selectedInstructor.value.sections || [];
-  }
-
-  const filtered = (selectedInstructor.value.sections || []).filter(section => {
-    const courseSemesterId = section.semesterId || section.semester?.id;
-    return courseSemesterId === currentSemesterId.value;
-  });
-
-  // Debug: Check for duplicates in filtered results
-  const sectionIds = filtered.map(s => s.id);
-  const uniqueSectionIds = new Set(sectionIds);
-  if (sectionIds.length !== uniqueSectionIds.size) {
-    console.warn(
-      'Duplicate courses detected after filtering for current semester:',
-      filtered.filter((s, index) => sectionIds.indexOf(s.id) !== index)
-    );
-  }
-
-  return filtered;
+  return selectedInstructor.value?.sections ?? [];
 });
 
 function openSectionDetails(sectionId: number) {
@@ -579,34 +559,29 @@ async function loadProgramInstructors() {
   try {
     const res = await api.get(`/program/${props.programId}/users`);
     const programUsers = res.data.data ?? [];
+    const programId = Number(props.programId);
+    const semesterId = currentSemesterId.value != null ? Number(currentSemesterId.value) : undefined;
+
+    const scheduleRes = await api.get(`/schedule-entry`, {
+      params: { programId, semesterId }
+    });
+    const scheduleEntries = scheduleRes.data?.data ?? [];
+    const measuresByEntryId = new Map<number, any[]>();
 
     const loaded = await Promise.all(
       programUsers.map(async (pu: ProgramUser) => {
         try {
           const userRes = await api.get(`/users/${pu.userId}`);
           const user = userRes.data.data;
-          // Fetch all sections for this instructor (API doesn't support semester filter)
           const sectionRes = await api.get(`/section`, {
             params: {
               userId: pu.userId,
-              semesterId: currentSemesterId.value,
-              programId: props.programId
+              semesterId,
+              programId
             }
           });
           const allSections = sectionRes.data.data.sections ?? [];
           const allCourses = sectionRes.data.data.courses ?? [];
-
-          // Debug: Log if there are duplicates
-          const sectionIds = allSections.map((c: Section) => c.id);
-          const uniqueSectionIds = new Set(sectionIds);
-          if (sectionIds.length !== uniqueSectionIds.size) {
-            console.warn(
-              `Instructor ${user.firstName} ${user.lastName} has duplicate sections from API:`,
-              allSections.filter((s: Section, index: number) =>
-                sectionIds.indexOf(s.id) !== index
-              )
-            );
-          }
 
           let formattedSections: { id: any; sectionNumber: any; courseName: any; formattedName: string; semesterId: any; indicators: any; }[] = [];
 
@@ -617,22 +592,20 @@ async function loadProgramInstructors() {
               continue;
             }
 
-            const indicatorData = await loadInstructorIndicatorData(section.id);
-
-            const indicators = (indicatorData || []).filter((i: SectionIndicatorInfo) => i.sectionId === section.id).map((i: SectionIndicatorInfo) => ({
-              sectionId: i.sectionId,
-              indicatorStatus: i.indicatorStatus
-            }));
-
-            console.log(indicators)
+            const indicators = await loadSectionPiProgress(
+              section,
+              programId,
+              scheduleEntries,
+              measuresByEntryId
+            );
 
             formattedSections.push({
               id: section.id,
               sectionNumber: section.sectionNumber,
               courseName: course.courseName,
               formattedName: `${course.courseCode} ${course.courseName} ${section.sectionNumber}`,
-              semesterId: section.semesterId,
-              indicators: indicators
+              semesterId: Number(section.semesterId),
+              indicators
             })
           }
 
@@ -642,7 +615,7 @@ async function loadProgramInstructors() {
             firstName: user.firstName,
             lastName: user.lastName,
             email: user.email,
-            role: pu.adminStatus ? "ADMIN" : "INSTRUCTOR",
+            admin: pu.adminStatus ? "ADMIN" : "INSTRUCTOR",
             sectionCount: formattedSections.length,
             sections: formattedSections
           };
@@ -728,29 +701,6 @@ async function addExistingInstructor() {
   }
 }
 
-async function loadInstructorIndicatorData(sectionId : number) : Promise<SectionIndicatorInfo[]> {
-
-  // Query the section indicator table for all indicators in the section
-  const sectionIndicatorRes = await api.get("/section-indicator", {
-    params: {
-      sectionIds: [sectionId]
-    }
-  });
-
-  let sectionIndicatorData: SectionIndicatorInfo[] = [];
-
-
-  (sectionIndicatorRes.data?.data || []).forEach((indicator: any) => {
-    const info: SectionIndicatorInfo = {
-      sectionId: Number(indicator.sectionId),
-      indicatorStatus: Boolean(indicator.complete)
-    };
-
-    sectionIndicatorData.push(info);
-  })
-
-  return sectionIndicatorData;
-}
 
 
 /* -----------------------------
@@ -762,7 +712,7 @@ function startEditingInfo() {
   editForm.firstName = selectedInstructor.value.firstName;
   editForm.lastName = selectedInstructor.value.lastName;
   editForm.email = selectedInstructor.value.email;
-  editForm.role = selectedInstructor.value.role;
+  editForm.admin = selectedInstructor.value.admin;
 
   Object.keys(editErrors).forEach(key => delete editErrors[key as keyof EditErrors]);
   isEditingInfo.value = true;
@@ -812,8 +762,8 @@ async function saveInstructorInfo() {
       email: editForm.email
     });
 
-    // Update program user role (admin status)
-    const adminStatus = editForm.role === "ADMIN";
+    // Update program user admin status
+    const adminStatus = editForm.admin === "ADMIN";
     await api.put(`/program/${props.programId}/users/${selectedInstructor.value.programUserId}`, {
       adminStatus
     });
@@ -822,7 +772,7 @@ async function saveInstructorInfo() {
     selectedInstructor.value.firstName = editForm.firstName;
     selectedInstructor.value.lastName = editForm.lastName;
     selectedInstructor.value.email = editForm.email;
-    selectedInstructor.value.role = editForm.role;
+    selectedInstructor.value.admin = editForm.admin;
 
     // Update in instructors list
     const instructorIndex = instructors.value.findIndex(
@@ -844,13 +794,6 @@ async function saveInstructorInfo() {
     saving.value = false;
   }
 }
-
-// Watch for program or semester changes and reload
-watch(() => selectedInstructor.value, () => {
-  if (selectedInstructor.value) {
-    loadProgramInstructors();
-  }
-});
 
 watch(() => props.programId, () => {
   loadProgramInstructors();

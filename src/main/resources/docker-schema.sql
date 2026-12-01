@@ -99,6 +99,7 @@ CREATE TABLE student_outcome (
     out_description TEXT NOT NULL,
     evaluation TEXT NULL,
     semester_id BIGINT NOT NULL,
+    program_id BIGINT NOT NULL,
     -- From BaseEntity
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
@@ -107,7 +108,8 @@ CREATE TABLE student_outcome (
     deleted_at TIMESTAMP NULL,
     -- StudentOutcome-specific
     is_active BOOLEAN DEFAULT TRUE NOT NULL,
-    FOREIGN KEY (semester_id) REFERENCES semester(id)
+    FOREIGN KEY (semester_id) REFERENCES semester(id),
+    FOREIGN KEY (program_id) REFERENCES program(id)
 );
 
 -- Performance indicators table
@@ -120,7 +122,11 @@ CREATE TABLE performance_indicator (
     ind_description TEXT NOT NULL,
     evaluation TEXT NULL,
     student_outcome_id BIGINT NOT NULL,
+    program_id BIGINT NOT NULL,
     threshold_percentage DECIMAL(5,2) DEFAULT 70.00,
+    met_rubric TEXT NULL,
+    exceeds_rubric TEXT NULL,
+    below_rubric TEXT NULL,
     -- From BaseEntity
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
@@ -129,7 +135,8 @@ CREATE TABLE performance_indicator (
     deleted_at TIMESTAMP NULL,
     -- PerformanceIndicator-specific
     is_active BOOLEAN DEFAULT TRUE NOT NULL,
-    FOREIGN KEY (student_outcome_id) REFERENCES student_outcome(id)
+    FOREIGN KEY (student_outcome_id) REFERENCES student_outcome(id),
+    FOREIGN KEY (program_id) REFERENCES program(id)
 );
 
 -- Course table
@@ -318,6 +325,7 @@ VALUES
     (1, 'Computer Science', 'York College of Pennsylvania', TRUE),
     (2, 'Electrical Engineering', 'York College of Pennsylvania', TRUE);
 
+
 ------------------------------------------------------------
 -- PROGRAM_USER (maps users to programs)
 ------------------------------------------------------------
@@ -342,136 +350,140 @@ VALUES
 ------------------------------------------------------------
 -- STUDENT OUTCOMES (Based on CSV - 7 total outcomes)
 ------------------------------------------------------------
-INSERT INTO student_outcome (id, out_number, out_value, out_description, semester_id, is_active)
+INSERT INTO student_outcome (id, out_number, out_value, out_description, semester_id, program_id, is_active)
 VALUES
-    (1, 1, NULL, 'Analyze a complex computing problem and to apply principles of computing and other relevant disciplines to identify solutions.', 2, TRUE),
-    (2, 2, NULL, 'Design, implement, and evaluate a computing-based solution to meet a given set of computing requirements in the context of the program''s discipline.', 2, TRUE),
-    (3, 3, NULL, 'Communicate effectively in a variety of professional contexts.', 2, TRUE),
-    (4, 4, NULL, 'Recognize professional responsibilities and make informed judgments in computing practice based on legal and ethical principles.', 2, TRUE),
-    (5, 5, NULL, 'Function effectively as a member or leader of a team engaged in activities appropriate to the program''s discipline.', 2, TRUE),
-    (6, 6, NULL, 'Apply computer science theory and software development fundamentals to produce computing-based solutions.', 2, TRUE);
+    (1, 1, NULL, 'Analyze a complex computing problem and to apply principles of computing and other relevant disciplines to identify solutions.', 2, 1, TRUE),
+    (2, 2, NULL, 'Design, implement, and evaluate a computing-based solution to meet a given set of computing requirements in the context of the program''s discipline.', 2, 1, TRUE),
+    (3, 3, NULL, 'Communicate effectively in a variety of professional contexts.', 2, 1, TRUE),
+    (4, 4, NULL, 'Recognize professional responsibilities and make informed judgments in computing practice based on legal and ethical principles.', 2, 1, TRUE),
+    (5, 5, NULL, 'Function effectively as a member or leader of a team engaged in activities appropriate to the program''s discipline.', 2, 1, TRUE),
+    (6, 6, NULL, 'Apply computer science theory and software development fundamentals to produce computing-based solutions.', 2, 1, TRUE);
 
 
 ------------------------------------------------------------
 -- PERFORMANCE INDICATORS (Based on CSV)
 ------------------------------------------------------------
 -- Outcome 1 Indicators (6 total)
-INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, threshold_percentage, is_active)
+INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, program_id, threshold_percentage, is_active)
 VALUES
-    (1, 1, NULL, 'Student can correctly interpret a computational problem and define its parameters', 1, 70.00, TRUE),
-    (2, 2, NULL, 'Student can analyze a computational problem in order to choose mathematical and algorithmic principles that can be applied to solve the problem', 1, 70.00, TRUE),
-    (3, 3, NULL, 'Student can define a solution to a computational problem', 1, 70.00, TRUE),
-    (4, 4, NULL, 'Student can effectively collect and document system requirements', 1, 70.00, TRUE),
-    (5, 5, NULL, 'Student can effectively analyze and model a problem domain', 1, 70.00, TRUE),
-    (6, 6, NULL, 'Student can identify the relative efficiency of different algorithms using asymptotic notation', 1, 70.00, TRUE);
+    (1, 1, NULL, 'Student can correctly interpret a computational problem and define its parameters', 1, 1, 70.00, TRUE),
+    (2, 2, NULL, 'Student can analyze a computational problem in order to choose mathematical and algorithmic principles that can be applied to solve the problem', 1, 1, 70.00, TRUE),
+    (3, 3, NULL, 'Student can define a solution to a computational problem', 1, 1, 70.00, TRUE),
+    (4, 4, NULL, 'Student can effectively collect and document system requirements', 1, 1, 70.00, TRUE),
+    (5, 5, NULL, 'Student can effectively analyze and model a problem domain', 1, 1, 70.00, TRUE),
+    (6, 6, NULL, 'Student can identify the relative efficiency of different algorithms using asymptotic notation', 1, 1, 70.00, TRUE);
 
--- Outcome 2 Indicators (7 total)
-INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, threshold_percentage, is_active)
+-- Outcome 2 Indicators CS (7 total)
+INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, program_id, threshold_percentage, is_active)
 VALUES
-    (7, 1, NULL, 'Student can identify and evaluate appropriate technologies to be used in a system', 2, 70.00, TRUE),
-    (8, 2, NULL, 'Student can effectively construct a design model of a system', 2, 70.00, TRUE),
-    (9, 3, NULL, 'Student can effectively incorporate requirements outside the problem domain (e.g., a user interface) into the design model', 2, 70.00, TRUE),
-    (10, 4, NULL, 'Student can plan and implement a testing strategy to ensure that system meets its quality goal', 2, 70.00, TRUE),
-    (11, 5, NULL, 'Student can collect and analyze runtime benchmark data to characterize the efficiency of an algorithm or data structure', 2, 70.00, TRUE),
-    (12, 6, NULL, 'Student can specify appropriate security concerns and requirements for a component or system', 2, 70.00, TRUE),
-    (13, 7, NULL, 'Student can evaluate a component or system to identify security characteristics and identify vulnerabilities', 2, 70.00, TRUE);
+    (7, 1, NULL, 'Student can identify and evaluate appropriate technologies to be used in a system', 2, 1, 70.00, TRUE),
+    (8, 2, NULL, 'Student can effectively construct a design model of a system', 2, 1, 70.00, TRUE),
+    (9, 3, NULL, 'Student can effectively incorporate requirements outside the problem domain (e.g., a user interface) into the design model', 2, 1, 70.00, TRUE),
+    (10, 4, NULL, 'Student can plan and implement a testing strategy to ensure that system meets its quality goal', 2, 1, 70.00, TRUE),
+    (11, 5, NULL, 'Student can collect and analyze runtime benchmark data to characterize the efficiency of an algorithm or data structure', 2, 1, 70.00, TRUE),
+    (12, 6, NULL, 'Student can specify appropriate security concerns and requirements for a component or system', 2, 1, 70.00, TRUE),
+    (13, 7, NULL, 'Student can evaluate a component or system to identify security characteristics and identify vulnerabilities', 2, 1, 70.00, TRUE);
 
--- Outcome 3 Indicators (4 total)
-INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, threshold_percentage, is_active)
+-- Outcome 3 Indicators CS (4 total)
+INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, program_id, threshold_percentage, is_active)
 VALUES
-    (14, 1, NULL, 'Student can write a clear and well-organized technical report', 3, 70.00, TRUE),
-    (15, 2, NULL, 'Student can create and present a clear and well-organized technical presentation using appropriate visual, textual, and spoken content', 3, 70.00, TRUE),
-    (16, 3, NULL, 'Student can communicate technical content to peers', 3, 70.00, TRUE),
-    (17, 4, NULL, 'Student can communicate technical content to general audiences', 3, 70.00, TRUE);
+    (14, 1, NULL, 'Student can write a clear and well-organized technical report', 3, 1, 70.00, TRUE),
+    (15, 2, NULL, 'Student can create and present a clear and well-organized technical presentation using appropriate visual, textual, and spoken content', 3, 1, 70.00, TRUE),
+    (16, 3, NULL, 'Student can communicate technical content to peers', 3, 1, 70.00, TRUE),
+    (17, 4, NULL, 'Student can communicate technical content to general audiences', 3, 1, 70.00, TRUE);
 
--- Outcome 4 Indicators (2 total)
-INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, threshold_percentage, is_active)
+-- Outcome 4 Indicators CS (2 total)
+INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, program_id, threshold_percentage, is_active)
 VALUES
-    (18, 1, NULL, 'Student can analyze and explain the ethical issues surrounding a particular computing topic (for example, peer-to-peer file sharing)', 4, 70.00, TRUE),
-    (19, 2, NULL, 'Student demonstrates recognition of his or her professional responsibilities as a member of the computing profession', 4, 70.00, TRUE);
+    (18, 1, NULL, 'Student can analyze and explain the ethical issues surrounding a particular computing topic (for example, peer-to-peer file sharing)', 4, 1, 70.00, TRUE),
+    (19, 2, NULL, 'Student demonstrates recognition of his or her professional responsibilities as a member of the computing profession', 4, 1, 70.00, TRUE);
 
--- Outcome 5 Indicators (2 total)
-INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, threshold_percentage, is_active)
+-- Outcome 5 Indicators CS (2 total)
+INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, program_id, threshold_percentage, is_active)
 VALUES
-    (20, 1, NULL, 'Student demonstrates an ability to participate in and implement processes for team communication and coordination', 5, 70.00, TRUE),
-    (21, 2, NULL, 'Student demonstrates an ability to work closely with other students to solve technical problems', 5, 70.00, TRUE);
+    (20, 1, NULL, 'Student demonstrates an ability to participate in and implement processes for team communication and coordination', 5, 1, 70.00, TRUE),
+    (21, 2, NULL, 'Student demonstrates an ability to work closely with other students to solve technical problems', 5, 1, 70.00, TRUE);
 
--- Outcome 6 Indicators (5 total)
-INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, threshold_percentage, is_active)
+-- Outcome 6 Indicators CS (5 total)
+INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, program_id, threshold_percentage, is_active)
 VALUES
-    (22, 1, NULL, 'Student is proficient in a current programming language', 6, 70.00, TRUE),
-    (23, 2, NULL, 'Student can create user interfaces using current platforms', 6, 70.00, TRUE),
-    (24, 3, NULL, 'Student can write programs that use concurrency', 6, 70.00, TRUE),
-    (25, 4, NULL, 'Student can implement automated tests to satisfy the goals of a testing strategy', 6, 70.00, TRUE),
-    (26, 5, NULL, 'Student can use appropriate implementation techniques and practices to meet security requirements and/or mitigate discovered vulnerabilities', 6, 70.00, TRUE);
-
+    (22, 1, NULL, 'Student is proficient in a current programming language', 6, 1, 70.00, TRUE),
+    (23, 2, NULL, 'Student can create user interfaces using current platforms', 6, 1, 70.00, TRUE),
+    (24, 3, NULL, 'Student can write programs that use concurrency', 6, 1, 70.00, TRUE),
+    (25, 4, NULL, 'Student can implement automated tests to satisfy the goals of a testing strategy', 6, 1, 70.00, TRUE),
+    (26, 5, NULL, 'Student can use appropriate implementation techniques and practices to meet security requirements and/or mitigate discovered vulnerabilities', 6, 1, 70.00, TRUE);
 
 ------------------------------------------------------------
 -- STUDENT OUTCOMES for Electrical Engineering (Meah's SO/PI mapping .xlxs)
 ------------------------------------------------------------
-INSERT INTO student_outcome (id, out_number, out_value, out_description, semester_id, is_active)
+-- (7 Total Outcomes)
+INSERT INTO student_outcome (id, out_number, out_value, out_description, semester_id, program_id, is_active)
 VALUES
-    (7, 1, NULL, 'An ability to identify, formulate, and solve complex engineering problems by applying principles of engineering, science, and mathematics.', 2, TRUE),
-    (8, 2, NULL, 'An ability to apply engineering design to produce solutions that meet specified needs with consideration of public health, safety, and welfare, as well as global, cultural, social, environmental, and economic factors.', 2, TRUE),
-    (9, 3, NULL, 'An ability to communicate effectively with a range of audiences', 2, TRUE),
-    (10, 4, NULL, 'An ability to recognize ethical and professional responsibilities in engineering situations and make informed judgments, which must consider the impact of engineering solutions in global, economic, environmental, and societal contexts', 2, TRUE),
-    (11, 5, NULL, 'An ability to function effectively on a team whose members together provide leadership, create a collaborative and inclusive environment, establish goals, plan tasks, and meet objectives', 2, TRUE),
-    (12, 6, NULL, 'An ability to develop and conduct appropriate experimentation, analyze and interpret data, and use engineering judgment to draw conclusions.', 2, TRUE),
-    (13, 7, NULL, 'An ability to acquire and apply new knowledge as needed, using appropriate learning strategies.', 2, TRUE);
+    (7, 1, NULL, 'An ability to identify, formulate, and solve complex engineering problems by applying principles of engineering, science, and mathematics.', 2, 2, TRUE),
+    (8, 2, NULL, 'An ability to apply engineering design to produce solutions that meet specified needs with consideration of public health, safety, and welfare, as well as global, cultural, social, environmental, and economic factors.', 2, 2, TRUE),
+    (9, 3, NULL, 'An ability to communicate effectively with a range of audiences', 2, 2, TRUE),
+    (10, 4, NULL, 'An ability to recognize ethical and professional responsibilities in engineering situations and make informed judgments, which must consider the impact of engineering solutions in global, economic, environmental, and societal contexts', 2, 2, TRUE),
+    (11, 5, NULL, 'An ability to function effectively on a team whose members together provide leadership, create a collaborative and inclusive environment, establish goals, plan tasks, and meet objectives', 2, 2, TRUE),
+    (12, 6, NULL, 'An ability to develop and conduct appropriate experimentation, analyze and interpret data, and use engineering judgment to draw conclusions.', 2, 2, TRUE),
+    (13, 7, NULL, 'An ability to acquire and apply new knowledge as needed, using appropriate learning strategies.', 2, 2, TRUE);
 
-
--- Outcome 1 Indicators EE (id 7)
-INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, threshold_percentage, is_active)
+-- Outcome 1 Indicators EE (id 7, program_id = 2) (3 total)
+INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, program_id, threshold_percentage, is_active)
 VALUES
-    (27, 1, NULL, 'Identifies a well-defined engineering problem statement motivated by a real-world problem or issue.', 7, 70.00, TRUE),
-    (28, 2, NULL, 'Applies principles of engineering, science and mathematics to formulate models.', 7, 70.00, TRUE),
-    (29, 3, NULL, 'Solves complex engineering problems given an appropriate model and modern tools.', 7, 70.00, TRUE);
+    (27, 1, NULL, 'Identifies a well-defined engineering problem statement motivated by a real-world problem or issue.', 7, 2, 70.00, TRUE),
+    (28, 2, NULL, 'Applies principles of engineering, science and mathematics to formulate models.', 7, 2, 70.00, TRUE),
+    (29, 3, NULL, 'Solves complex engineering problems given an appropriate model and modern tools.', 7, 2, 70.00, TRUE);
 
--- Outcome 2 Indicators EE (id 8)
-INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, threshold_percentage, is_active)
+-- Outcome 2 Indicators EE (id 8, program_id = 2) (4 total)
+INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, program_id, threshold_percentage, is_active)
 VALUES
-    (30, 1, NULL, 'Apply engineering design to produce a solution that meets specified needs', 8, 70.00, TRUE),
-    (31, 2, NULL, 'Explain how the engineering design solution developed by the student considers public health, safety, and welfare factors', 8, 70.00, TRUE),
-    (32, 3, NULL, 'Explain how the engineering design solution developed by the student considers global, cultural, and social factors', 8, 70.00, TRUE),
-    (33, 4, NULL, 'Explain how the engineering design solution developed by the student considers environmental and economic factors.', 8, 70.00, TRUE);
+    (30, 1, NULL, 'Apply engineering design to produce a solution that meets specified needs', 8, 2, 70.00, TRUE),
+    (31, 2, NULL, 'Explain how the engineering design solution developed by the student considers public health, safety, and welfare factors', 8, 2, 70.00, TRUE),
+    (32, 3, NULL, 'Explain how the engineering design solution developed by the student considers global, cultural, and social factors', 8, 2, 70.00, TRUE),
+    (33, 4, NULL, 'Explain how the engineering design solution developed by the student considers environmental and economic factors.', 8, 2, 70.00, TRUE);
 
--- Outcome 3 Indicators EE (id 9)
-INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, threshold_percentage, is_active)
+-- Outcome 3 Indicators EE (id 9, program_id = 2) (4 total)
+INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, program_id, threshold_percentage, is_active)
 VALUES
-    (34, 1, NULL, 'Composes documents to communicate with peers and practicing engineers.', 9, 70.00, TRUE),
-    (35, 2, NULL, 'Composes documents to communicate with general audiences.', 9, 70.00, TRUE),
-    (36, 3, NULL, 'Constructs and delivers presentations to communicate with peers and professional audiences.', 9, 70.00, TRUE),
-    (37, 4, NULL, 'Communicates with peers and practicing engineers in a group meeting', 9, 70.00, TRUE);
+    (34, 1, NULL, 'Composes documents to communicate with peers and practicing engineers.', 9, 2, 70.00, TRUE),
+    (35, 2, NULL, 'Composes documents to communicate with general audiences.', 9, 2, 70.00, TRUE),
+    (36, 3, NULL, 'Constructs and delivers presentations to communicate with peers and professional audiences.', 9, 2, 70.00, TRUE),
+    (37, 4, NULL, 'Communicates with peers and practicing engineers in a group meeting', 9, 2, 70.00, TRUE);
 
--- Outcome 4 Indicators EE (id 10)
-INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, threshold_percentage, is_active)
+-- Outcome 4 Indicators EE (id 10, program_id = 2) (3 total)
+INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, program_id, threshold_percentage, is_active)
 VALUES
-    (38, 1, NULL, 'Understands the IEEE Code of Ethics and other relevant professional codes of ethics and conduct.', 10, 70.00, TRUE),
-    (39, 2, NULL, 'Recognizes ethical and professional responsibilities in engineering situations.', 10, 70.00, TRUE),
-    (40, 3, NULL, 'Makes one or more informed ethical or professional judgments, which consider the impact of engineering solutions in global, economic, environmental, and societal contexts.', 10, 70.00, TRUE);
+    (38, 1, NULL, 'Understands the IEEE Code of Ethics and other relevant professional codes of ethics and conduct.', 10, 2, 70.00, TRUE),
+    (39, 2, NULL, 'Recognizes ethical and professional responsibilities in engineering situations.', 10, 2, 70.00, TRUE),
+    (40, 3, NULL, 'Makes one or more informed ethical or professional judgments, which consider the impact of engineering solutions in global, economic, environmental, and societal contexts.', 10, 2, 70.00, TRUE);
 
--- Outcome 5 Indicators EE (id 11)
-INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, threshold_percentage, is_active)
+-- Outcome 5 Indicators EE (id 11, program_id = 2) (4 total)
+INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, program_id, threshold_percentage, is_active)
 VALUES
-    (41, 1, NULL, 'Contributes to team objectives', 11, 70.00, TRUE),
-    (42, 2, NULL, 'Participates in establishing goals and task planning', 11, 70.00, TRUE),
-    (43, 3, NULL, 'Participates within an organizational structure and process to create an inclusive environment', 11, 70.00, TRUE),
-    (44, 3, NULL, 'Fosters collaborative team environment', 11, 70.00, TRUE);
+    (41, 1, NULL, 'Contributes to team objectives', 11, 2, 70.00, TRUE),
+    (42, 2, NULL, 'Participates in establishing goals and task planning', 11, 2, 70.00, TRUE),
+    (43, 3, NULL, 'Participates within an organizational structure and process to create an inclusive environment', 11, 2, 70.00, TRUE),
+    (44, 4, NULL, 'Fosters collaborative team environment', 11, 2, 70.00, TRUE);
 
--- Outcome 6 Indicators EE (id 12)
-INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, threshold_percentage, is_active)
+-- Outcome 6 Indicators EE (id 12, program_id = 2) (4 total)
+INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, program_id, threshold_percentage, is_active)
 VALUES
-    (45, 1, NULL, 'Designs an experiment', 12, 70.00, TRUE),
-    (46, 2, NULL, 'Conducts an experiment', 12, 70.00, TRUE),
-    (47, 3, NULL, 'Analyzes and interprets data from an experiment', 12, 70.00, TRUE),
-    (48, 4, NULL, 'Uses engineering judgement to draw conclusions from experimental data', 12, 70.00, TRUE);
+    (45, 1, NULL, 'Designs an experiment', 12, 2, 70.00, TRUE),
+    (46, 2, NULL, 'Conducts an experiment', 12, 2, 70.00, TRUE),
+    (47, 3, NULL, 'Analyzes and interprets data from an experiment', 12, 2, 70.00, TRUE),
+    (48, 4, NULL, 'Uses engineering judgement to draw conclusions from experimental data', 12, 2, 70.00, TRUE);
 
--- Outcome 7 Indicators EE (id 13)
-INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, threshold_percentage, is_active)
+-- Outcome 7 Indicators EE (id 13, program_id = 2) (3 total)
+INSERT INTO performance_indicator (id, ind_number, ind_value, ind_description, student_outcome_id, program_id, threshold_percentage, is_active)
 VALUES
-    (49, 1, NULL, 'Conducts a reflective self-assessment of knowledge and knowledge gaps', 13, 70.00, TRUE),
-    (50, 2, NULL, 'Acquires new knowledge', 13, 70.00, TRUE),
-    (51, 3, NULL, 'Applies new knowledge to an engineering project/problem', 13, 70.00, TRUE);
+    (49, 1, NULL, 'Conducts a reflective self-assessment of knowledge and knowledge gaps', 13, 2, 70.00, TRUE),
+    (50, 2, NULL, 'Acquires new knowledge', 13, 2, 70.00, TRUE),
+    (51, 3, NULL, 'Applies new knowledge to an engineering project/problem', 13, 2, 70.00, TRUE);
+
+UPDATE performance_indicator SET
+    exceeds_rubric = 'Exceeds: work consistently goes beyond the indicator with clear, independent, and high-quality evidence.',
+    met_rubric = 'Met: work demonstrates the indicator at the expected level with only minor gaps.',
+    below_rubric = 'Below: work does not yet demonstrate the indicator and needs substantial improvement.';
 
 
 
@@ -573,9 +585,9 @@ VALUES
     (8, 8, 1, TRUE),
     (9, 9, 1, TRUE);
 
-------------------------------------------------------------
--- Schedule Entry (Map courses to performance indicators)
-------------------------------------------------------------
+---------------------------------------------------------------------
+-- Schedule Entry (Map courses to performance indicators) Spring 2024
+---------------------------------------------------------------------
 -- CS 101 indicators
 INSERT INTO schedule_entry (id, semester_id, course_id, program_id, indicator_id, is_active)
 VALUES
@@ -651,6 +663,29 @@ VALUES
     (38, 2, 1, 2, 27, TRUE),  -- EE 1.1
     (39, 2, 1, 2, 28, TRUE),  -- EE 1.2
     (40, 2, 1, 2, 29, TRUE);  -- EE 1.3
+
+
+--------------------------------------------------------------------
+-- Schedule Entry (Map courses to performance indicators) Fall 2024
+--------------------------------------------------------------------
+-- CS 201 indicators
+INSERT INTO schedule_entry (id, semester_id, course_id, program_id, indicator_id, is_active)
+VALUES
+    (41, 3, 2, 1, 1, TRUE),   -- 1.1: Interpret computational problem
+    (42, 3, 2, 1, 2, TRUE),   -- 1.2: Analyze and choose principles
+    (43, 3, 2, 1, 6, TRUE),   -- 1.6: Asymptotic notation
+    (44, 3, 2, 1, 11, TRUE),  -- 2.5: Runtime benchmark data (used as 1.6)
+    (45, 3, 2, 1, 22, TRUE),  -- 6.1: Programming proficiency
+    (46, 3, 2, 1, 23, TRUE),  -- 6.2: User interfaces
+    (47, 3, 2, 1, 25, TRUE); -- 6.4: Automated tests (used as 6.3)
+
+-- CS 101 indicators
+INSERT INTO schedule_entry (id, semester_id, course_id, program_id, indicator_id, is_active)
+VALUES
+    (48, 3, 1, 1, 1, TRUE),   -- 1.1: Interpret computational problem
+    (49, 3, 1, 1, 3, TRUE),   -- 1.3: Define a solution
+    (50, 3, 1, 1, 22, TRUE);  -- 6.1: Programming proficiency
+
 
 ------------------------------------------------------------
 -- MEASURES (Based on Summary Report data)

@@ -32,24 +32,25 @@ function handleLogout() {
         :username="userStore.userFullName"
         :is-admin="userStore.isAdmin"
         :is-instructor="userStore.isInstructor"
+        :is-observer="userStore.isObserver"
         :is-institution-login-page="isInstitutionLoginPage"
         @logout="handleLogout"
       />
 
-      <!-- Admin: show program and semester selectors -->
+      <!-- Admin / observer: show program and semester selectors -->
       <div
         class="selectors-div"
-        v-if="userStore.isLoggedIn && isAdminPage"
+        v-if="userStore.isLoggedIn && (isAdminPage || (isHomePage && userStore.canViewAdmin))"
       >
         <GlobalSelectors />
       </div>
 
-      <!-- Instructor: show semester selector only -->
+      <!-- Instructor: program and semester selectors -->
       <div
         class="selectors-div"
         v-else-if="userStore.isLoggedIn && isHomePage && userStore.isInstructor"
       >
-        <GlobalSelectors :show-program-selector="false" />
+        <GlobalSelectors />
       </div>
 
     <!-- PAGE CONTENT -->
