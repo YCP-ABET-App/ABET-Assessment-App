@@ -317,7 +317,9 @@ VALUES (1, 'david.babcock@university.edu', '$2a$10$k3ohvw57L0aMryaJpFAet.hfSjsWi
        (3, 'dean.zeller@university.edu', '$2a$10$k3ohvw57L0aMryaJpFAet.hfSjsWiXalzsVouNQGdsfI48uCjgIEa', 'Dean',
         'Zeller', 'Dr.', 'INSTRUCTOR'),
        (4, 'admin@university.edu', '$2a$10$NyeKnPTpI8OxJmYnCHanceO/hPFw8lfk/ZQFWBqq7rB.cl9H6vwwq', 'System',
-        'Administrator', NULL, 'SUPER');
+        'Administrator', NULL, 'SUPER'),
+        (5, 'observe@university.edu', '$2a$10$k3ohvw57L0aMryaJpFAet.hfSjsWiXalzsVouNQGdsfI48uCjgIEa', 'Observe',
+        'Observe', NULL, 'OBSERVER');
 
 ------------------------------------------------------------
 -- PROGRAMS
