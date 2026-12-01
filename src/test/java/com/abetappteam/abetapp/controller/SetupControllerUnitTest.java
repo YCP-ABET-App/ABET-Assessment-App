@@ -20,7 +20,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
-
+import com.abetappteam.abetapp.dto.InstitutionDTO;
+import com.abetappteam.abetapp.entity.Institution;
+import com.abetappteam.abetapp.service.InstitutionService;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -38,6 +40,7 @@ class SetupControllerUnitTest {
     @MockitoBean UsersService usersService;
     @MockitoBean ProgramService programService;
     @MockitoBean JwtUtil jwtUtil;
+    @MockitoBean InstitutionService institutionService;
 
     @Test
     void status_whenNoUsers_returnsNeedsSetupTrue() throws Exception {
@@ -81,9 +84,14 @@ class SetupControllerUnitTest {
         created.setLastName("User");
         created.setRole(UserRole.SUPER);
 
+        Institution institution = new Institution();
+        institution.setId(1L);
+        institution.setName("Default Institution");
+
         Program program = new Program();
         program.setId(10L);
-
+        
+        when(institutionService.create(any(InstitutionDTO.class))).thenReturn(institution);
         when(usersService.create(any(UsersDTO.class))).thenReturn(created);
         when(programService.create(any(ProgramDTO.class))).thenReturn(program);
         when(jwtUtil.generateToken(

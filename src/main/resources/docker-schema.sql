@@ -34,6 +34,19 @@ CREATE TABLE users (
     is_active BOOLEAN DEFAULT TRUE NOT NULL
     );
 
+CREATE TABLE institution (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    institution_name VARCHAR(100) NOT NULL,
+    color INT NULL,
+    logo VARCHAR(20) NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    version BIGINT DEFAULT 0,
+    deleted BOOLEAN DEFAULT FALSE NOT NULL,
+    deleted_at TIMESTAMP NULL
+);
+
+
 -- Program table
 CREATE TABLE program (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -317,6 +330,12 @@ VALUES
     (3, 'dean.zeller@university.edu', '$2a$10$k3ohvw57L0aMryaJpFAet.hfSjsWiXalzsVouNQGdsfI48uCjgIEa', 'Dean', 'Zeller', 'Dr.'),
     (4, 'admin@university.edu', '$2a$10$NyeKnPTpI8OxJmYnCHanceO/hPFw8lfk/ZQFWBqq7rB.cl9H6vwwq', 'System', 'Administrator', NULL);
 
+
+------------------------------------------------------------
+-- INSTITUTION
+------------------------------------------------------------
+INSERT INTO institution (id, institution_name, color, logo, created_at, updated_at, version, deleted)
+VALUES (1, 'York College of Pennsylvania', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0, FALSE);
 ------------------------------------------------------------
 -- PROGRAMS
 ------------------------------------------------------------
