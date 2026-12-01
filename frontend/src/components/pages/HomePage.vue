@@ -4,7 +4,6 @@ import { storeToRefs } from "pinia";
 import { useUserStore } from "@/stores/user-store";
 import AdminDashboard from "@/components/AdminDashboard.vue";
 import InstructorDashboard from "@/components/InstructorDashboard.vue";
-import AssessmentSchedule from "@/components/AssessmentSchedule.vue";
 
 // Get user store values
 const userStore = useUserStore();
@@ -12,6 +11,8 @@ const {
   isLoggedIn,
   isAdmin,
   isInstructor,
+  isObserver,
+  canViewAdmin,
   currentProgramId,
   currentSemesterId
 } = storeToRefs(userStore);
@@ -41,16 +42,17 @@ const hasRequiredSelections = computed(() => {
 
       <hr v-if="isAdmin && isInstructor && hasRequiredSelections" class="section-divider" />
 
-      <!-- Admin Dashboard -->
-      <template v-if="isAdmin && !isInstructor && hasRequiredSelections">
-        <AdminDashboard
-          :program-id="currentProgramId as number"
-          :semester-id="currentSemesterId as number"
-        />
+      <!-- Admin / observer dashboard -->
+      <template v-if="canViewAdmin && !isInstructor && hasRequiredSelections">
+        <div v-if="isObserver" class="observer-banner">
+          <h2>Observer mode (read-only)</h2>
+          <p>You can browse all programs and courses. Changes are disabled.</p>
+        </div>
+        <AdminDashboard />
       </template>
 
       <!-- No selections yet -->
-      <template v-if="!hasRequiredSelections">
+      <template v-if="!hasRequiredSelections && canViewAdmin">
         <div class="loading-screen">
           <p>Please select a program and semester from the dropdowns above.</p>
         </div>
@@ -58,7 +60,7 @@ const hasRequiredSelections = computed(() => {
     </div>
 
     <!-- No dashboard roles -->
-    <template v-if="isLoggedIn && !isAdmin && !isInstructor">
+    <template v-if="isLoggedIn && !isAdmin && !isInstructor && !isObserver">
       <h2>You are logged in, but your account has no dashboard privileges.</h2>
     </template>
   </div>
@@ -80,6 +82,17 @@ const hasRequiredSelections = computed(() => {
   text-align: center;
   padding: 2rem;
   color: var(--color-text-secondary);
+}
+
+.observer-banner {
+  text-align: center;
+  padding: 1.5rem 1rem 2rem;
+  color: var(--color-text-secondary);
+}
+
+.observer-banner h2 {
+  margin-bottom: 0.5rem;
+  color: var(--color-text-primary);
 }
 
 .section-divider {

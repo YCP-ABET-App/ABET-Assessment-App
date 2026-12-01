@@ -4,8 +4,6 @@ import { storeToRefs } from "pinia";
 import { useUserStore } from "@/stores/user-store";
 import { useRouter } from "vue-router";
 
-
-// import NavBar from "@/components/NavBar.vue";
 import CourseListing from "@/components/CourseListing.vue";
 import ProgramInstructorsPage from "@/components/pages/ProgramInstructorsPage.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -60,6 +58,7 @@ function navigateToCourseCatalog() {
       :username="displayName"
       :is-admin="userStore.isAdmin"
       :is-instructor="userStore.isInstructor"
+      :is-observer="userStore.isObserver"
       @logout="handleLogout"
     />
 
@@ -67,6 +66,9 @@ function navigateToCourseCatalog() {
       <section v-if="currentProgramId && currentSemesterId" class="admin-dashboard">
         <header>
           <h1>Administrator Dashboard</h1>
+          <p v-if="userStore.isObserver" class="observer-banner">
+            Observer mode — you can view all programs and courses. Changes are disabled.
+          </p>
         </header>
 
         <CourseListing
@@ -127,8 +129,14 @@ function navigateToCourseCatalog() {
 header h1 {
   font-size: 2rem;
   font-weight: 700;
-  margin-bottom: 2rem;
+  margin-bottom: 0.5rem;
   color: var(--color-text-primary);
+}
+
+.observer-banner {
+  margin-bottom: 2rem;
+  color: var(--color-text-secondary);
+  font-size: 0.95rem;
 }
 
 .divider {

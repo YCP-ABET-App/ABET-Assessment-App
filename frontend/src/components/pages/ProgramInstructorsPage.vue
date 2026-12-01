@@ -49,6 +49,7 @@
       </BaseCard>
 
       <BaseCard
+        v-if="canWrite"
         variant="bordered"
         hoverable
         class="instructor-card add-new-card"
@@ -65,6 +66,7 @@
       <p>No instructors found in this program.</p>
 
       <BaseCard
+        v-if="canWrite"
         variant="bordered"
         hoverable
         class="instructor-card add-new-card"
@@ -186,7 +188,7 @@
           <div class="section-header">
             <h3>Personal Information</h3>
             <button
-              v-if="!isEditingInfo"
+              v-if="canWrite && !isEditingInfo"
               class="btn-secondary btn-small"
               @click="startEditingInfo"
             >
@@ -446,7 +448,7 @@ interface ExistingInstructor {
 
 // User store for semester filtering
 const userStore = useUserStore();
-const { currentSemesterId } = storeToRefs(userStore);
+const { currentSemesterId, canWrite } = storeToRefs(userStore);
 
 interface Section {
   id: number;

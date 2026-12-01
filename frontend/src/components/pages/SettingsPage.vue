@@ -236,7 +236,12 @@ async function createNewProgram(){
 <!--      </BaseCard>-->
 
       <!-- ADD NEW PROGRAM -->
-      <BaseCard title="Add New Program" variant="elevated" class="settings-section">
+      <BaseCard
+        v-if="userStore.canWrite"
+        title="Add New Program"
+        variant="elevated"
+        class="settings-section"
+      >
         <BaseButton
           variant="primary"
           size="lg"

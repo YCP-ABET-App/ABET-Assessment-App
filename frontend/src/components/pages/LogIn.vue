@@ -17,7 +17,9 @@ async function login() {
 
     success("Successfully logged in!", "Welcome")
 
-    if (userStore.isAdmin || userStore.isInstructor) {
+    if (userStore.isObserver || userStore.canViewAdmin) {
+      await router.push('/admin-dashboard')
+    } else if (userStore.isInstructor) {
       await router.push('/dashboard')
     } else {
       await router.push('/')
