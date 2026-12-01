@@ -125,7 +125,7 @@ export const useScheduleStore = defineStore('schedule', () => {
         if (!pi || pi.dbId == null) { errors.push(`${pi?.name ?? `PI ${so.id}.${n}`} has not been saved yet (open it and save).`); continue; }
         rows.push({
           courseId, semesterType: m.semester as ScheduleRow['semesterType'],
-          academicYear: parseInt(m.year.split('-')[0], 10), indicatorId: pi.dbId, outcomeId: null,
+          academicYear: parseInt(m.year.split('-')[0], 12), indicatorId: pi.dbId, outcomeId: null,
         });
       }
     }

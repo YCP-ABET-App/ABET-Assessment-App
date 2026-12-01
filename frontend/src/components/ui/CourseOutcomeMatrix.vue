@@ -16,7 +16,7 @@ function cell(course: string, outcome: number) {
 
 <template>
   <section class="mapping-section">
-    <h2>Course / Outcome PI Mapping</h2>
+    <h2>Course to Outcome - Performance Indicator Matrix</h2>
     <p class="hint">
       Read-only summary generated from the 6-year schedule above. To change a course's PIs for an outcome, edit it in the schedule.
     </p>
