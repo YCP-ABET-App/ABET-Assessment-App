@@ -100,6 +100,33 @@ public class UsersController extends BaseController {
             return ResponseEntity.ok(response);
         }
 
+        // Super admins are not program members — no program context, only the super admin dashboard
+        if (user.getRole() == UserRole.SUPER) {
+            String token = jwtUtil.generateToken(
+                    user.getId(),
+                    user.getEmail(),
+                    null,
+                    user.getRole(),
+                    null
+            );
+
+            Map<String, Object> userMap = new HashMap<>();
+            userMap.put("id", user.getId());
+            userMap.put("email", user.getEmail());
+            userMap.put("firstName", user.getFirstName());
+            userMap.put("lastName", user.getLastName());
+            userMap.put("admin", null);
+            userMap.put("role", user.getRole());
+            userMap.put("currentProgramId", null);
+
+            Map<String, Object> response = new HashMap<>();
+            response.put("authToken", token);
+            response.put("user", userMap);
+            response.put("programs", List.of());
+            response.put("hasCourses", false);
+            return ResponseEntity.ok(response);
+        }
+
         // Get user's programs
         List<ProgramUser> userPrograms = programService.getActiveProgramsForUser(user.getId());
 

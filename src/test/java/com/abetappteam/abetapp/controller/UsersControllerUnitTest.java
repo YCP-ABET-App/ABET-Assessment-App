@@ -307,6 +307,42 @@ public class UsersControllerUnitTest {
         }
 
         @Test
+        void shouldLoginAsSuperWithoutAnyProgram() throws Exception {
+                Users superUser = new Users();
+                superUser.setId(7L);
+                superUser.setEmail("super@university.edu");
+                superUser.setPasswordHash("TEMP");
+                superUser.setFirstName("Super");
+                superUser.setLastName("Admin");
+                superUser.setRole(UserRole.SUPER);
+                superUser.setActive(true);
+
+                Map<String, String> credentials = new HashMap<>();
+                credentials.put("email", "super@university.edu");
+                credentials.put("password", "password123");
+
+                when(userService.findByEmail("super@university.edu")).thenReturn(superUser);
+                when(passwordEncoder.matches("password123", "TEMP")).thenReturn(true);
+                when(jwtUtil.generateToken(7L, "super@university.edu", null, UserRole.SUPER, null))
+                                .thenReturn("super-token");
+
+                mockMvc.perform(post("/api/users/login")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(credentials)))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.authToken").value("super-token"))
+                                .andExpect(jsonPath("$.user.role").value("SUPER"))
+                                .andExpect(jsonPath("$.user.admin").value(nullValue()))
+                                .andExpect(jsonPath("$.user.currentProgramId").value(nullValue()))
+                                .andExpect(jsonPath("$.programs").isEmpty())
+                                .andExpect(jsonPath("$.hasCourses").value(false));
+
+                // No program membership is needed or looked up for SUPER users
+                verify(programService, never()).getDefaultProgramForUser(any(Users.class));
+                verify(programService, never()).getActiveProgramsForUser(any());
+        }
+
+        @Test
         void shouldFailLoginWithInvalidPassword() throws Exception {
                 // Given
                 Map<String, String> credentials = new HashMap<>();
