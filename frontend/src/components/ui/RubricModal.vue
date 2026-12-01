@@ -86,7 +86,7 @@ function handleCancel() {
           <p v-if="shownError('definition')" class="field-error">{{ shownError('definition') }}</p>
         </div>
 
-        <div class="rubric-heading">Rubric Criteria</div>
+        <div class="rubric-heading">Rubric Criteria (Optional)</div>
 
         <div class="form-group" :class="{ invalid: shownError('below') }">
           <label>Below Expectations</label>
@@ -94,7 +94,7 @@ function handleCancel() {
             v-model="rubricForm.below"
             rows="2"
             :maxlength="TEXT_LIMITS.rubric.max"
-            placeholder="Criteria for below expectations..."
+            placeholder="Optional - Criteria for below expectations..."
           ></textarea>
           <p v-if="shownError('below')" class="field-error">{{ shownError('below') }}</p>
         </div>
@@ -105,7 +105,7 @@ function handleCancel() {
             v-model="rubricForm.met"
             rows="2"
             :maxlength="TEXT_LIMITS.rubric.max"
-            placeholder="Criteria for meeting expectations..."
+            placeholder="Optional - Criteria for meeting expectations..."
           ></textarea>
           <p v-if="shownError('met')" class="field-error">{{ shownError('met') }}</p>
         </div>
@@ -116,7 +116,7 @@ function handleCancel() {
             v-model="rubricForm.exceeds"
             rows="2"
             :maxlength="TEXT_LIMITS.rubric.max"
-            placeholder="Criteria for exceeding expectations..."
+            placeholder="Optional - Criteria for exceeding expectations..."
           ></textarea>
           <p v-if="shownError('exceeds')" class="field-error">{{ shownError('exceeds') }}</p>
         </div>
@@ -152,8 +152,8 @@ function handleCancel() {
         <button v-if="saveStep === 'edit'" class="btn-save" type="button" @click="beginSaveReview">
           Review Changes
         </button>
-        <button class="btn-save" :disabled="savingRubric" @click="saveRubric">
-          {{ savingRubric ? 'Saving...' : 'Save' }}
+        <button v-else-if="saveStep === 'warn'" class="btn-save" type="button" :disabled="savingRubric" @click="saveRubric">
+          {{ savingRubric ? 'Saving...' : warningCopy.confirm }}
         </button>
       </div>
     </div>
