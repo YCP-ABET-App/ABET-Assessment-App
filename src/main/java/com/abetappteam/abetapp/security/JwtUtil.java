@@ -30,13 +30,17 @@ public class JwtUtil {
         return Keys.hmacShaKeyFor(secret.getBytes());
     }
 
-    public String generateToken(Long userId, String email, String admin, UserRole role,  Long programId) {
+    public String generateToken(Long userId, String email, String admin, UserRole role, Long programId) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("userId", userId);
         claims.put("email", email);
-        claims.put("role", role);
-        claims.put("admin", admin);
-        claims.put("programId", programId); // Include program context
+        claims.put("role", role != null ? role.name() : null);
+        if (admin != null) {
+            claims.put("admin", admin);
+        }
+        if (programId != null) {
+            claims.put("programId", programId);
+        }
 
         return Jwts.builder()
                 .claims(claims)
@@ -45,6 +49,10 @@ public class JwtUtil {
                 .expiration(new Date(System.currentTimeMillis() + expiration))
                 .signWith(getSigningKey())
                 .compact();
+    }
+
+    public String extractRole(String token) {
+        return extractClaims(token).get("role", String.class);
     }
 
     public Long extractProgramId(String token) {
