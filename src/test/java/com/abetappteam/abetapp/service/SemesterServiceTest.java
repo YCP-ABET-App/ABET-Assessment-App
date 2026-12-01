@@ -233,4 +233,34 @@ class SemesterServiceTest extends BaseServiceTest {
         verify(semesterRepository).findAll();
         verify(semesterRepository, times(semesters.size())).save(any(Semester.class));
     }
+
+    @Test
+    void findOrCreateScheduledSemester_reusesSharedSemesterWhenProgramHasNone() {
+        // Seed data: Spring 2024 (academic year 2023) belongs to program 1, but program 2 schedules on it too
+        Semester shared = TestDataBuilder.createSemesterWithId(2L, "Spring 2024", "SPRING-2024",
+                LocalDate.of(2024, 1, 15), LocalDate.of(2024, 5, 17),
+                2023, SemesterType.SPRING, 1L, "Spring 2024", false);
+        when(semesterRepository.findAll()).thenReturn(List.of(shared));
+
+        Semester result = semesterService.findOrCreateScheduledSemester(2L, SemesterType.SPRING, 2023);
+
+        assertThat(result.getId()).isEqualTo(2L);
+        verify(semesterRepository, never()).save(any(Semester.class));
+    }
+
+    @Test
+    void findOrCreateScheduledSemester_prefersProgramsOwnSemester() {
+        Semester programOne = TestDataBuilder.createSemesterWithId(2L, "Spring 2024", "SPRING-2024",
+                LocalDate.of(2024, 1, 15), LocalDate.of(2024, 5, 17),
+                2023, SemesterType.SPRING, 1L, "Spring 2024", false);
+        Semester programTwo = TestDataBuilder.createSemesterWithId(9L, "Spring 2024", "SPRING-2024-P2",
+                LocalDate.of(2024, 1, 15), LocalDate.of(2024, 5, 17),
+                2023, SemesterType.SPRING, 2L, "Spring 2024", false);
+        when(semesterRepository.findAll()).thenReturn(List.of(programOne, programTwo));
+
+        Semester result = semesterService.findOrCreateScheduledSemester(2L, SemesterType.SPRING, 2023);
+
+        assertThat(result.getId()).isEqualTo(9L);
+        verify(semesterRepository, never()).save(any(Semester.class));
+    }
 }

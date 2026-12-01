@@ -302,11 +302,18 @@ public class SemesterService extends BaseService<Semester, Long, SemesterReposit
     @Transactional
     public Semester findOrCreateScheduledSemester(Long programId, SemesterType type, Integer startYear) {
         if (type == SemesterType.TBD) throw new BusinessException("Use getOrCreateTbdSemester for TBD");
-        Optional<Semester> found = repository.findAll().stream()
-                .filter(s -> type == s.getType()
-                        && startYear.equals(s.getAcademicYear())
-                        && programId.equals(s.getProgramId()))
-                .findFirst();
+        List<Semester> sameTerm = repository.findAll().stream()
+                .filter(s -> type == s.getType() && startYear.equals(s.getAcademicYear()))
+                .toList();
+
+        // Prefer this program's own semester; otherwise reuse the existing one for that term
+        // (semesters are shared — e.g. seed data has every program's entries on program 1's
+        // semesters). Creating a duplicate here would make the schedule save treat existing
+        // entries as removed and try to deactivate them, which fails for past, locked semesters.
+        Optional<Semester> found = sameTerm.stream()
+                .filter(s -> programId.equals(s.getProgramId()))
+                .findFirst()
+                .or(() -> sameTerm.stream().findFirst());
         if (found.isPresent()) return found.get();
 
         LocalDate start, end;
