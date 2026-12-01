@@ -12,6 +12,7 @@ const props = defineProps({measure_prop: {type: Object, required:true}, instruct
 const emits = defineEmits(["refresh"])
 
 const isAdmin = userStore.isAdmin
+const canWrite = userStore.canWrite
 const isInstructor = computed(() => {
   const uid = Number(userStore.userId)
   const iid = Number(props.instructor_id)
@@ -434,21 +435,21 @@ calculate_chart_data()
           Edit Data
         </BaseButton>
         <BaseButton
-          v-if="(isAdmin || isInstructor) && status == 0"
+          v-if="canWrite && (isAdmin || isInstructor) && status == 0"
           variant="primary"
           size="sm"
           @click="mark_complete">
           Submit
         </BaseButton>
         <BaseButton
-          v-if="(isAdmin || isInstructor) && status == 1"
+          v-if="canWrite && (isAdmin || isInstructor) && status == 1"
           variant="primary"
           size="sm"
           @click="mark_inprogress">
           Unsubmit
         </BaseButton>
         <BaseButton
-          v-if="isAdmin || isInstructor"
+          v-if="canWrite && (isAdmin || isInstructor)"
           variant="danger"
           size="sm"
           @click="open_delete_form">

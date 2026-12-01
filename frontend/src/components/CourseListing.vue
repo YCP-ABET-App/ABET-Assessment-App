@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { ref, watch, onMounted } from "vue";
+import { storeToRefs } from "pinia";
 import api from "@/api";
+import { useUserStore } from "@/stores/user-store";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import CourseInspectModal from "./CourseInspectModal.vue";
 import CourseEditorModal from "./CourseEditorModal.vue";
+
+const { canWrite } = storeToRefs(useUserStore());
 
 interface Course {
   id: number
@@ -98,6 +102,7 @@ function selectCourse(course: Course) {
             </div>
 
             <button
+              v-if="canWrite"
               class="simple-edit-btn"
               @click.stop="startEdit(course)"
               title="Edit course"
@@ -108,7 +113,7 @@ function selectCourse(course: Course) {
         </BaseCard>
 
         <router-link
-          v-if="programId"
+          v-if="programId && canWrite"
           :to="`/${programId}/schedule-entry`"
           class="add-course-link"
         >

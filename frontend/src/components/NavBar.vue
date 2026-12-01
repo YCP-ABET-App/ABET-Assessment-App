@@ -8,12 +8,17 @@ const props = defineProps({
   username: String,
   isInstructor: Boolean,
   isAdmin: Boolean,
+  isObserver: Boolean,
   isInstitutionLoginPage: Boolean,
 })
 
 const emit = defineEmits(["logout"])
 
-const { currentProgramId } = storeToRefs(useUserStore())
+const userStore = useUserStore()
+const { currentProgramId } = storeToRefs(userStore)
+const showAdminNav = computed(
+  () => props.isAdmin || props.isObserver || userStore.canViewAdmin
+)
 
 const scheduleEntryPath = computed(() =>
   currentProgramId.value ? `/${currentProgramId.value}/schedule-entry` : null
@@ -35,7 +40,7 @@ const scheduleEntryPath = computed(() =>
 
         <template v-if="loggedIn">
 
-        <template v-if="isAdmin && isInstructor">
+        <template v-if="showAdminNav">
           <div class="nav-divider"></div>
           <router-link to="/admin-dashboard" class="nav_button">Admin</router-link>
           <div class="nav-divider"></div>
@@ -48,8 +53,10 @@ const scheduleEntryPath = computed(() =>
           </router-link>
         </template>
 
-          <div class="nav-divider"/>
-          <router-link to="/import-tool" class="nav_button">Importer</router-link>
+          <template v-if="!props.isObserver">
+            <div class="nav-divider"/>
+            <router-link to="/import-tool" class="nav_button">Importer</router-link>
+          </template>
 
           <div class="nav-divider"></div>
           <router-link to="/settings" class="nav_button">Settings</router-link>
