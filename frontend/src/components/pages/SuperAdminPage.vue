@@ -2,6 +2,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import api from '@/api';
+import BaseModal from '@/components/ui/BaseModal.vue';
+import InstructorCreation from '@/components/InstructorCreation.vue';
+
+interface Institution {
+  id: number;
+  name: string;
+  color: number | null;
+  logo: string | null;
+}
+
+/** Sentinel for the "create a new user" option in the initial-admin dropdown. */
+const CREATE_NEW_USER = -1;
 
 interface Program {
   id: number;
@@ -9,9 +21,12 @@ interface Program {
   institution: string;
   active: boolean;
   assignedAdmins: User[];
+  /** All program_user rows (admins and instructors), used to promote an existing instructor to admin. */
+  members: ProgramUser[];
 }
 
 interface ProgramUser {
+  id: number;
   userId: number;
   isAdmin?: boolean;
   adminStatus?: boolean;
@@ -58,17 +73,135 @@ const existingProgramNames = computed(() =>
   )].sort()
 );
 
+// Institution table names plus any names already used on programs (program.institution is a plain string)
 const existingInstitutions = computed(() =>
   [...new Set(
-    programs.value
-      .map(program => program.institution?.trim())
-      .filter((name): name is string => !!name)
+    [
+      ...institutions.value.map(inst => inst.name?.trim()),
+      ...programs.value.map(program => program.institution?.trim()),
+    ].filter((name): name is string => !!name)
   )].sort()
 );
 
+// ---------- Institutions ----------
+const institutions = ref<Institution[]>([]);
+const loadingInstitutions = ref(false);
+const savingInstitutionId = ref<number | null>(null);
+const editingInstitutionId = ref<number | null>(null);
+const institutionForm = ref({ name: '', color: '#1e3a8a', logo: '' });
+const newInstitutionForm = ref({ name: '', color: '#1e3a8a', logo: '' });
+const creatingInstitution = ref(false);
 
+function colorIntToHex(color: number | null | undefined): string {
+  if (color == null || !Number.isFinite(color)) return '#1e3a8a';
+  return '#' + (color & 0xffffff).toString(16).padStart(6, '0');
+}
 
-const globalInstitutionName = ref('');
+function colorHexToInt(hex: string): number {
+  return parseInt(hex.replace('#', ''), 16);
+}
+
+async function loadInstitutions() {
+  loadingInstitutions.value = true;
+  try {
+    const response = await api.get('/institution?page=0&size=100');
+    const payload = getPayload(response);
+    institutions.value = Array.isArray(payload)
+      ? payload
+      : Array.isArray(payload?.content)
+        ? payload.content
+        : [];
+  } catch (error: any) {
+    errorMessage.value =
+      error?.response?.data?.message ?? 'Could not load institutions.';
+  } finally {
+    loadingInstitutions.value = false;
+  }
+}
+
+function startEditingInstitution(inst: Institution) {
+  editingInstitutionId.value = inst.id;
+  institutionForm.value = {
+    name: inst.name ?? '',
+    color: colorIntToHex(inst.color),
+    logo: inst.logo ?? '',
+  };
+}
+
+function cancelEditingInstitution() {
+  editingInstitutionId.value = null;
+}
+
+function institutionPayload(form: { name: string; color: string; logo: string }) {
+  return {
+    name: form.name.trim(),
+    color: colorHexToInt(form.color),
+    logo: form.logo.trim() || null,
+  };
+}
+
+async function saveInstitution(id: number) {
+  errorMessage.value = '';
+  successMessage.value = '';
+  if (!institutionForm.value.name.trim()) {
+    errorMessage.value = 'Institution name is required.';
+    return;
+  }
+  savingInstitutionId.value = id;
+  try {
+    await api.put(`/institution/${id}`, institutionPayload(institutionForm.value));
+    successMessage.value = 'Institution updated.';
+    editingInstitutionId.value = null;
+    await loadInstitutions();
+  } catch (error: any) {
+    errorMessage.value =
+      error?.response?.data?.message ?? 'Could not update institution.';
+  } finally {
+    savingInstitutionId.value = null;
+  }
+}
+
+async function createInstitution() {
+  errorMessage.value = '';
+  successMessage.value = '';
+  const name = newInstitutionForm.value.name.trim();
+  if (!name) {
+    errorMessage.value = 'Institution name is required.';
+    return;
+  }
+  if (institutions.value.some(inst => inst.name?.trim().toLowerCase() === name.toLowerCase())) {
+    errorMessage.value = 'An institution with this name already exists.';
+    return;
+  }
+  creatingInstitution.value = true;
+  try {
+    await api.post('/institution', institutionPayload(newInstitutionForm.value));
+    successMessage.value = `Institution "${name}" was added.`;
+    newInstitutionForm.value = { name: '', color: '#1e3a8a', logo: '' };
+    await loadInstitutions();
+  } catch (error: any) {
+    errorMessage.value =
+      error?.response?.data?.message ?? 'Could not add institution.';
+  } finally {
+    creatingInstitution.value = false;
+  }
+}
+
+// ---------- Create a new user as program admin ----------
+const createAdminForProgramId = ref<number | null>(null);
+
+function openCreateAdmin(programId: number) {
+  createAdminForProgramId.value = programId;
+}
+
+async function handleAdminCreated() {
+  const program = programs.value.find(p => p.id === createAdminForProgramId.value);
+  createAdminForProgramId.value = null;
+  successMessage.value = program
+    ? `New administrator added to ${program.name}.`
+    : 'New administrator added.';
+  await Promise.all([loadPrograms(), loadUsers()]);
+}
 
 function getPayload(response: any): any {
   const body = response?.data ?? response;
@@ -97,6 +230,7 @@ async function loadPrograms() {
       institution: p.institution ?? '',
       active: p.active ?? p.isActive ?? false,
       assignedAdmins: [] as User[],
+      members: [] as ProgramUser[],
     }));
 
     console.log('Normalized programs:', normalizedPrograms);
@@ -151,6 +285,7 @@ async function loadPrograms() {
             assignedAdmins: admins.filter(
               (admin): admin is User => admin !== null
             ),
+            members: programUsers,
           };
         } catch (error) {
           console.error(
@@ -176,14 +311,17 @@ async function loadUsers() {
   loadingUsers.value = true;
 
   try {
+    // Backend caps page size at 100 (BaseController.MAX_PAGE_SIZE)
     const response = await api.get('/users?page=0&size=100');
     const payload = getPayload(response);
 
-    users.value = Array.isArray(payload)
+    const allUsers: (User & { role?: string })[] = Array.isArray(payload)
       ? payload
       : Array.isArray(payload?.content)
         ? payload.content
         : [];
+    // Super admins aren't program members, so don't offer them as program admins
+    users.value = allUsers.filter(user => user.role !== 'SUPER');
   } catch (error: any) {
     errorMessage.value =
       error?.response?.data?.message ??
@@ -208,10 +346,14 @@ async function createProgram() {
     return;
   }
 
+  const createNewAdmin = initialAdminId.value === CREATE_NEW_USER;
+
   if (
-    initialAdminId.value === null ||
-    !Number.isInteger(initialAdminId.value) ||
-    initialAdminId.value <= 0
+    !createNewAdmin && (
+      initialAdminId.value === null ||
+      !Number.isInteger(initialAdminId.value) ||
+      initialAdminId.value <= 0
+    )
   ) {
     errorMessage.value = 'Select an initial administrator.';
     return;
@@ -253,19 +395,26 @@ async function createProgram() {
       );
     }
 
-    await api.post(`/program/${programId}/users`, {
-      userId: initialAdminId.value,
-      isAdmin: true,
-    });
+    if (!createNewAdmin) {
+      await api.post(`/program/${programId}/users`, {
+        userId: initialAdminId.value,
+        isAdmin: true,
+      });
+    }
 
-    successMessage.value =
-      `Program "${finalProgramName.value}" was created successfully.`;
+    successMessage.value = createNewAdmin
+      ? `Program "${finalProgramName.value}" was created. Enter the new administrator's details.`
+      : `Program "${finalProgramName.value}" was created successfully.`;
 
     selectedProgramName.value = '';
     institutionName.value = '';
     initialAdminId.value = null;
 
     await loadPrograms();
+
+    if (createNewAdmin) {
+      openCreateAdmin(Number(programId));
+    }
 
   } catch (error: any) {
     const message =
@@ -315,10 +464,19 @@ async function assignAdditionalAdmin(programId: number) {
   assigningAdminToProgram.value = programId;
 
   try {
-    await api.post(`/program/${programId}/users`, {
-      userId: adminId,
-      isAdmin: true,
-    });
+    // Already an instructor in this program? Promote that membership; a second POST would 409.
+    const existingMembership = program.members.find(m => Number(m.userId) === Number(adminId));
+
+    if (existingMembership) {
+      await api.put(`/program/${programId}/users/${existingMembership.id}`, {
+        adminStatus: true,
+      });
+    } else {
+      await api.post(`/program/${programId}/users`, {
+        userId: adminId,
+        isAdmin: true,
+      });
+    }
 
     successMessage.value =
       'Administrator successfully added to ' + program.name + '.';
@@ -352,6 +510,7 @@ function startAddingProgram() {
 onMounted(() => {
   loadPrograms();
   loadUsers();
+  loadInstitutions();
 });
 
 </script>
@@ -432,17 +591,13 @@ onMounted(() => {
                 id="initial-admin"
                 v-model="initialAdminId"
                 required
-                :disabled="loadingUsers || users.length === 0"
+                :disabled="loadingUsers"
               >
                 <option :value="null" disabled>
-                  {{
-                    loadingUsers
-                      ? 'Loading users...'
-                      : users.length === 0
-                        ? 'No users available'
-                        : 'Select an administrator'
-                  }}
+                  {{ loadingUsers ? 'Loading users...' : 'Select an administrator' }}
                 </option>
+
+                <option :value="CREATE_NEW_USER">+ Create a new user</option>
 
                 <option
                   v-for="user in users"
@@ -455,7 +610,7 @@ onMounted(() => {
               </select>
 
               <small>
-                Choose the user who will administer this program.
+                Choose an existing user, or create a new one (you'll enter their details after the program is created).
               </small>
             </div>
 
@@ -570,7 +725,10 @@ onMounted(() => {
                         :key="user.id"
                         :value="user.id"
                       >
-                        {{ user.firstName }} {{ user.lastName }}
+                        {{ user.firstName }} {{ user.lastName }} ({{ user.email }})
+                        <template v-if="program.members.some(m => Number(m.userId) === user.id)">
+                          · instructor here
+                        </template>
                       </option>
                     </select>
 
@@ -588,6 +746,14 @@ onMounted(() => {
                           ? 'Adding...'
                           : 'Add Admin'
                       }}
+                    </button>
+
+                    <button
+                      class="secondary-button add-admin-button"
+                      type="button"
+                      @click="openCreateAdmin(program.id)"
+                    >
+                      New Admin
                     </button>
                   </div>
                 </td>
@@ -612,42 +778,132 @@ onMounted(() => {
         <section class="section-card">
           <div class="section-heading">
             <div>
-              <h2>Institution-Wide Settings</h2>
+              <h2>Institutions</h2>
               <p>
-                Set the institution name that should appear on summary reports.
+                Add institutions and edit their name, color, and logo.
               </p>
             </div>
           </div>
 
-          <form class="program-form" @submit.prevent>
-            <div class="form-field full-width">
-              <label for="global-institution">
-                Institution Name for Reports
-              </label>
+          <div v-if="loadingInstitutions && institutions.length === 0" class="empty-state">
+            Loading institutions...
+          </div>
+
+          <div v-else-if="institutions.length === 0" class="empty-state">
+            No institutions yet. Add one below.
+          </div>
+
+          <div v-else class="table-wrapper">
+            <table>
+              <thead>
+              <tr>
+                <th>Name</th>
+                <th>Color</th>
+                <th>Logo</th>
+                <th></th>
+              </tr>
+              </thead>
+              <tbody>
+              <tr v-for="inst in institutions" :key="inst.id">
+                <template v-if="editingInstitutionId === inst.id">
+                  <td>
+                    <input v-model="institutionForm.name" type="text" maxlength="100" required />
+                  </td>
+                  <td>
+                    <input v-model="institutionForm.color" type="color" class="color-input" />
+                  </td>
+                  <td>
+                    <input v-model="institutionForm.logo" type="text" maxlength="20" placeholder="Optional" />
+                  </td>
+                  <td class="row-actions">
+                    <button
+                      class="primary-button"
+                      type="button"
+                      :disabled="savingInstitutionId === inst.id"
+                      @click="saveInstitution(inst.id)"
+                    >
+                      {{ savingInstitutionId === inst.id ? 'Saving...' : 'Save' }}
+                    </button>
+                    <button class="secondary-button" type="button" @click="cancelEditingInstitution">
+                      Cancel
+                    </button>
+                  </td>
+                </template>
+                <template v-else>
+                  <td><strong>{{ inst.name }}</strong></td>
+                  <td>
+                    <span class="color-swatch" :style="{ background: colorIntToHex(inst.color) }"></span>
+                  </td>
+                  <td>{{ inst.logo || '—' }}</td>
+                  <td class="row-actions">
+                    <button class="secondary-button" type="button" @click="startEditingInstitution(inst)">
+                      Edit
+                    </button>
+                  </td>
+                </template>
+              </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <form class="program-form institution-add-form" @submit.prevent="createInstitution">
+            <div class="form-field">
+              <label for="new-institution-name">New Institution Name</label>
               <input
-                id="global-institution"
-                v-model="globalInstitutionName"
+                id="new-institution-name"
+                v-model="newInstitutionForm.name"
                 type="text"
-                maxlength="255"
+                maxlength="100"
                 placeholder="e.g. York College of Pennsylvania"
-                disabled
+                required
               />
-              <small>
-                Saving this setting requires a backend settings endpoint.
-              </small>
+            </div>
+
+            <div class="form-field">
+              <label for="new-institution-logo">Logo</label>
+              <input
+                id="new-institution-logo"
+                v-model="newInstitutionForm.logo"
+                type="text"
+                maxlength="20"
+                placeholder="Optional"
+              />
+            </div>
+
+            <div class="form-field">
+              <label for="new-institution-color">Color</label>
+              <input
+                id="new-institution-color"
+                v-model="newInstitutionForm.color"
+                type="color"
+                class="color-input"
+              />
             </div>
 
             <div class="form-actions full-width">
-              <button
-                class="primary-button"
-                type="button"
-                disabled
-              >
-                Save Institution Settings
+              <button class="primary-button" type="submit" :disabled="creatingInstitution">
+                {{ creatingInstitution ? 'Adding...' : 'Add Institution' }}
               </button>
             </div>
           </form>
         </section>
+
+        <BaseModal
+          :is-open="createAdminForProgramId !== null"
+          title="Create Program Administrator"
+          size="md"
+          @close="createAdminForProgramId = null"
+        >
+          <InstructorCreation
+            v-if="createAdminForProgramId !== null"
+            :key="createAdminForProgramId"
+            :program-id="createAdminForProgramId"
+            :default-program-admin="true"
+            @success="handleAdminCreated"
+            @cancel="createAdminForProgramId = null"
+          />
+          <template #footer><span></span></template>
+        </BaseModal>
       </div>
     </main>
   </div>
@@ -666,6 +922,32 @@ onMounted(() => {
 .content-area {
   flex: 1;
   background-color: var(--color-background-soft);
+}
+
+.color-input {
+  width: 3rem;
+  height: 2.25rem;
+  padding: 0.125rem;
+  cursor: pointer;
+}
+
+.color-swatch {
+  display: inline-block;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 4px;
+  border: 1px solid var(--color-border-dark);
+  vertical-align: middle;
+}
+
+.row-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+.institution-add-form {
+  margin-top: 1.25rem;
 }
 
 .super-admin-page {

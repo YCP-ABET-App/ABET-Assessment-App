@@ -104,6 +104,8 @@ import { useToast } from "@/composables/use-toast";
 
 const props = defineProps<{
   programId: number | null
+  /** Pre-select "Admin" program access (used by the super admin dashboard). */
+  defaultProgramAdmin?: boolean
 }>();
 
 const emit = defineEmits(['success', 'cancel']);
@@ -118,7 +120,7 @@ const form = reactive({
   name_last: '',
   email: '',
   password_hash: '',
-  admin: 'INSTRUCTOR' as 'ADMIN' | 'INSTRUCTOR'
+  admin: (props.defaultProgramAdmin ? 'ADMIN' : 'INSTRUCTOR') as 'ADMIN' | 'INSTRUCTOR'
 });
 
 const errors = reactive({

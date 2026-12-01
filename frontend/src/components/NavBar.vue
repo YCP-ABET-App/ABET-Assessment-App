@@ -49,9 +49,6 @@ const scheduleEntryPath = computed(() =>
           </router-link>
         </template>
 
-          <div class="nav-divider"/>
-          <router-link to="/import-tool" class="nav_button">Importer</router-link>
-
           <div class="nav-divider"></div>
           <router-link to="/settings" class="nav_button">Settings</router-link>
         </template>
